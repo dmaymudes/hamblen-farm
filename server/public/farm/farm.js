@@ -22,7 +22,7 @@ function countdown() {
 function balanceSection(balance) {
   const section = el("section", {}, el("h2", { textContent: "In the LLC account" }));
   if (balance) section.append(el("p", { className: "big", textContent: wholeDollars(balance.Balance) }), el("p", { className: "mut", textContent: "Last recorded " + balance.Date }));
-  else section.append(el("p", { textContent: "No balance has been recorded yet." }));
+  else section.append(el("p", { textContent: "No recent balance has been recorded." }));
   return section;
 }
 function duesSection(dues) {

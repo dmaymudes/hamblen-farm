@@ -6,26 +6,36 @@ import { signedInEmail } from "./token.js";
 const ROLES = { treasurer: "owner", owner: "owner", family: "family" };
 const clean = value => String(value ?? "").trim().toLowerCase();
 
-/** Finds an email address on the People tab. Returns { name, role } or null. */
-export function findPerson(rows, email) {
+/** Reads the People tab into { name, title, role, emails }, leaving out rows without a role we know. */
+export function listPeople(rows) {
   const [head = [], ...people] = rows;
   const columns = head.map(clean);
   const name = columns.indexOf("name"), role = columns.indexOf("role");
   const address = columns.findIndex(c => c === "email" || c === "google account");
   if (name < 0 || role < 0 || address < 0) throw new Problem("people-tab-columns");
+  return people.filter(r => ROLES[clean(r[role])]).map(r => ({
+    name: String(r[name] ?? ""),
+    title: clean(r[role]),
+    role: ROLES[clean(r[role])],
+    emails: clean(r[address]).split(/[\s,;]+/).filter(Boolean) // a cell can hold several addresses
+  }));
+}
 
-  const wanted = clean(email);
-  if (!wanted) return null;
-  // A cell can hold several addresses, separated by commas, spaces or new lines.
-  const row = people.find(r => clean(r[address]).split(/[\s,;]+/).includes(wanted));
-  const known = row && ROLES[clean(row[role])];
-  return known ? { name: String(row[name] ?? ""), role: known } : null;
+/** Finds an email address on the People tab. Returns { name, role } or null. */
+export function findPerson(rows, email) {
+  const person = listPeople(rows).find(p => p.emails.includes(clean(email)));
+  return person ? { name: person.name, role: person.role } : null;
+}
+
+export async function readPeople(env) {
+  const [rows] = await readRanges(env, env.FINANCE_SHEET_ID, ["People!A1:Z"]);
+  return rows;
 }
 
 /** Returns who sent this request. Without a valid Cloudflare Access sign-in, email is null. */
 export async function identify(request, env) {
   const email = await signedInEmail(request, env);
   if (!email) return { email: null, person: null };
-  const [people] = await readRanges(env, env.FINANCE_SHEET_ID, ["People!A1:Z"]);
+  const people = await readPeople(env);
   return { email, person: findPerson(people, email) };
 }

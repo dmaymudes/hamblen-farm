@@ -1,8 +1,11 @@
 import { identify } from "./access.js";
 import { readRanges } from "./google.js";
 import { Problem } from "./problem.js";
+import { syncSignInList } from "./sync.js";
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+
+const BALANCE_DAYS = 90; // an older balance would look like today's, so it is left out
 
 /** Picks columns by header, so the sheet's columns can be reordered and new ones stay private. */
 function table(rows, wanted) {
@@ -18,7 +21,7 @@ async function finances(env) {
   dated.sort((a, b) => Date.parse(b.Date) - Date.parse(a.Date));
   return {
     dues: table(dues, ["Year", "Owner", "Still to pay", "Paid in", "Bills paid directly", "Dues"]),
-    balance: dated[0] ?? null
+    balance: dated[0] && Date.now() - Date.parse(dated[0].Date) < BALANCE_DAYS * 86400000 ? dated[0] : null
   };
 }
 
@@ -37,5 +40,9 @@ export default {
       console.error(e.message); // the details go to the log, not to the visitor
       return json({ error: "server", code: e instanceof Problem ? e.code : "unexpected" }, 500);
     }
+  },
+
+  async scheduled(event, env) {
+    await syncSignInList(env);
   }
 };

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, createSign, createVerify } from "node:crypto";
 import worker from "../src/index.js";
 import { findPerson } from "../src/access.js";
+import { allowedEmails, syncSignInList } from "../src/sync.js";
 import { forgetEverything } from "../src/google.js";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -15,11 +16,12 @@ const env = {
   FINANCE_SHEET_ID: "SHEET",
   GOOGLE_SERVICE_ACCOUNT: JSON.stringify({ client_email: "robot@example.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) })
 };
+const RECENT = new Date(Date.now() - 5 * 86400000).toLocaleDateString("en-US");
 const TABS = {
   "People!A1:Z": [["Name", "Role", "Google account"], ["Tess", "Treasurer", "tess@example.com"], ["Olive", "Owner", "Olive@Example.com, olive2@example.com"],
     ["Fern", "Family", "fern@example.com"], ["Nobody", "Owner", ""], ["Odd", "Guest", "odd@example.com"]],
   "Dues!A1:Z": [["Year", "Owner", "Dues", "Private note", "Paid in", "Bills paid directly", "Still to pay"], ["2027", "Olive", "$10.00", "hidden", "$4.00", "$1.00", "$5.00"]],
-  "'Bank balance'!A1:Z": [["Date", "Balance"], ["1/5/2027", "$20.00"], ["5/10/2021", "$1.00"]]
+  "'Bank balance'!A1:Z": [["Date", "Balance"], [RECENT, "$20.00"], ["5/10/2021", "$1.00"]]
 };
 const part = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 function accessToken(claims, { key = access.privateKey, alg = "RS256", kid = "k1" } = {}) {
@@ -55,7 +57,7 @@ test("owner sees dues and the latest balance, and only the expected columns", as
   const { status, body, headers } = await visit("olive2@example.com");
   assert.equal(status, 200);
   assert.equal(body.role, "owner");
-  assert.deepEqual(body.balance, { Date: "1/5/2027", Balance: "$20.00" });
+  assert.deepEqual(body.balance, { Date: RECENT, Balance: "$20.00" });
   assert.equal(body.dues[0]["Still to pay"], "$5.00");
   assert.ok(!JSON.stringify(body).includes("hidden"));
   assert.equal(headers.get("cache-control"), "no-store");
@@ -128,4 +130,49 @@ test("repeat visits reuse the last read for a short while", async () => {
   await visit("fern@example.com");
   await visit("fern@example.com");
   assert.equal(requested.length, 1);
+});
+test("an old balance is left out", async () => {
+  const tab = TABS["'Bank balance'!A1:Z"], saved = tab.splice(1, 1);
+  try { assert.equal((await visit("tess@example.com")).body.balance, null); }
+  finally { tab.splice(1, 0, ...saved); }
+});
+
+const list = emails => emails.map(email => ({ email: { email } }));
+async function sync(policies, extra = {}) {
+  const sheets = globalThis.fetch, puts = [];
+  globalThis.fetch = async (url, options) => {
+    if (!url.startsWith("https://api.cloudflare.com/")) return sheets(url, options);
+    assert.equal(options.headers.Authorization, "Bearer cf");
+    if (options.method !== "PUT") return Response.json({ result: policies });
+    puts.push({ url, body: JSON.parse(options.body) });
+    return Response.json({ result: {} });
+  };
+  const result = await syncSignInList({ ...env, ACCESS_API_TOKEN: "cf", ACCESS_ACCOUNT: "acct", ACCESS_POLICY: "Owner emails", ...extra });
+  return { result, puts };
+}
+const EXPECTED = ["fern@example.com", "olive2@example.com", "olive@example.com", "tess@example.com"];
+const policy = { id: "p1", name: "Owner emails", decision: "allow", session_duration: "730h", app_count: 1, include: list(["old@example.com"]) };
+
+test("the sign-in list is made to match the People tab, keeping other settings", async () => {
+  const { result, puts } = await sync([{ ...policy, id: "p0", name: "Other" }, policy]);
+  assert.equal(result, "updated");
+  assert.equal(puts.length, 1);
+  assert.ok(puts[0].url.endsWith("/accounts/acct/access/policies/p1"));
+  assert.deepEqual(puts[0].body, { name: "Owner emails", decision: "allow", session_duration: "730h", include: list(EXPECTED) });
+});
+test("nothing is written when the lists already match, or without a token", async () => {
+  assert.deepEqual(await sync([{ ...policy, include: list([...EXPECTED].reverse()) }]), { result: "same", puts: [] });
+  assert.deepEqual(await sync([policy], { ACCESS_API_TOKEN: undefined }), { result: "off", puts: [] });
+});
+test("a missing, doubled or differently built policy is left alone", async () => {
+  await assert.rejects(sync([]), { code: "access-policy-not-found" });
+  await assert.rejects(sync([policy, policy]), { code: "access-policy-not-found" });
+  await assert.rejects(sync([{ ...policy, include: [{ everyone: {} }] }]), { code: "access-policy-not-a-list" });
+});
+test("a damaged People tab never produces a list", () => {
+  const head = ["Name", "Role", "Email"];
+  assert.throws(() => allowedEmails([head]), { code: "people-tab-no-treasurer" });
+  assert.throws(() => allowedEmails([head, ["T", "Treasurer", ""], ["O", "Owner", "o@example.com"]]), { code: "people-tab-no-treasurer" });
+  assert.throws(() => allowedEmails([head, ["T", "Treasurer", "t@example.com"], ["O", "Owner", "oops"]]), { code: "people-tab-bad-email" });
+  assert.throws(() => allowedEmails([]), { code: "people-tab-columns" });
 });
