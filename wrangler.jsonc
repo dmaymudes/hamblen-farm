@@ -14,6 +14,6 @@
     "ACCESS_ACCOUNT": "df9912445b82576659f9afe30e389414",
     "ACCESS_POLICY": "Owner emails",
     // Audience tags of the Access applications in front of this site, separated by commas. A new application has a new tag.
-    "ACCESS_AUD": "04769fdbcc4f43762715692651dffd7f7d0f2594ae79fa01b0caa362ec0b97b9"
+    "ACCESS_AUD": "04769fdbcc4f43762715692651dffd7f7d0f2594ae79fa01b0caa362ec0b97b9,ed78fcdb5447bb7caba43c1a83318caeea557b5274c468c4d982359d014c43a1"
   }
 }
