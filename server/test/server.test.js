@@ -111,13 +111,14 @@ test("other paths and methods are not found", async () => {
   assert.equal((await visit("tess@example.com", "/farm/api/other")).status, 404);
   assert.equal((await visit("tess@example.com", "/farm/api/home", "POST")).status, 404);
 });
-test("pages are served to anyone, and www goes to the main address", async () => {
+test("pages are served to anyone, and www and http go to the main address", async () => {
   const get = url => worker.fetch(new Request(url), env);
   assert.equal(await (await get("https://x.test/")).text(), "page");
   assert.deepEqual(requested, []);
   const moved = await get("https://www.x.test/farm/?a=1");
   assert.equal(moved.status, 301);
   assert.equal(moved.headers.get("location"), "https://x.test/farm/?a=1");
+  assert.equal((await get("http://x.test/farm/")).headers.get("location"), "https://x.test/farm/");
 });
 test("a Google failure shows only a short code", async () => {
   sheetStatus = 403;
