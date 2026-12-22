@@ -53,7 +53,7 @@ function spendingSection(spending) {
 function budgetSection(budget) {
   const section = el("section", {}, el("h2", { textContent: "Budget for " + budget.year }));
   if (budget.draft) section.append(el("p", { className: "note", textContent: "Draft. Only you can see this. To show it to the other owners, change “Show to all owners?” to Yes on the finance sheet’s Budget tab." }));
-  section.append(amounts(["Category", "Budget", "Spent so far", "Spent in " + (budget.year - 1)], budget.lines, ["Total"]));
+  section.append(amounts(["Category", "Budget", "Spent so far", "Spent in " + (budget.year - 1)], budget.lines, ["Expected costs", "Total"]));
   return section;
 }
 function barnSection(barns) {
@@ -62,6 +62,55 @@ function barnSection(barns) {
   if (barns.years.length) section.append(amounts(["Year", "Spent"], [...barns.years, ["Total so far", barns.total]], ["Total so far"]));
   else section.append(el("p", { textContent: "Nothing has been spent yet." }));
   return section;
+}
+function billSection(choices) {
+  const today = new Date(), pad = n => String(n).padStart(2, "0");
+  const field = (label, input, hint) => el("label", {}, el("span", { textContent: label }), input, ...(hint ? [el("small", { textContent: hint })] : []));
+  const pick = (name, options) => el("select", { name, required: true }, el("option", { value: "", textContent: "Choose…" }), ...options.map(o => el("option", { value: o, textContent: o })));
+  const status = el("p", { className: "status" });
+  status.setAttribute("role", "status");
+  const save = el("button", { type: "submit", textContent: "Save the bill" });
+  const form = el("form", {},
+    field("Date of the bill", el("input", { type: "date", name: "date", required: true, value: [today.getFullYear(), pad(today.getMonth() + 1), pad(today.getDate())].join("-") })),
+    field("Who was paid", el("input", { name: "payee", required: true, maxLength: 100, autocomplete: "off" })),
+    field("Amount", el("input", { name: "amount", required: true, inputMode: "decimal", autocomplete: "off", placeholder: "125.50" })),
+    field("Category", pick("category", choices.categories)),
+    field("Who paid it", pick("paidBy", choices.paidBy), "LLC account, or the owner who paid it directly"),
+    field("Check number (optional)", el("input", { name: "check", maxLength: 40, autocomplete: "off" })),
+    field("What it was for (optional)", el("input", { name: "note", maxLength: 300, autocomplete: "off" })),
+    save, status);
+  const say = (text, bad) => { status.textContent = text; status.classList.toggle("bad", !!bad); };
+
+  let similar = null; // the bill the server said is already recorded
+  form.addEventListener("input", () => { if (similar) { similar = null; save.textContent = "Save the bill"; say(""); } });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const bill = Object.fromEntries(new FormData(form));
+    save.disabled = true;
+    say("Saving…");
+    try {
+      const response = await fetch("api/bills", { method: "POST", redirect: "manual", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...bill, evenIfSimilar: similar !== null }) });
+      const answer = response.type === "opaqueredirect" ? {} : await response.json().catch(() => ({}));
+      if (response.status === 201) {
+        const thanks = "Saved: " + bill.payee + ", $" + bill.amount.replace(/[$\s]/g, "") + "." + (answer.countsToward === "Dues" ? " It counts toward " + bill.paidBy + "’s dues." : "");
+        await start();
+        const next = document.querySelector("#add-bill");
+        next.open = true;
+        next.querySelector(".status").textContent = thanks;
+        next.scrollIntoView();
+        return;
+      }
+      if (response.status === 409) {
+        similar = bill;
+        save.textContent = "Save it anyway";
+        say("A bill with the same date, payee and amount is already recorded. Save it again only if there were really two.", true);
+      } else if (answer.problem) say(answer.problem, true);
+      else if (response.type === "opaqueredirect" || response.status === 401) say("Your sign-in ran out, so this was not saved. Reload the page, sign in, and enter it again.", true);
+      else say("This was not saved. Try again in a few minutes. If it keeps happening, pass on this code: " + (answer.code || response.status) + ".", true);
+    } catch (e) { say("Couldn’t reach the site, so this may not have been saved. Check your connection and try again. If it was saved, you’ll be told.", true); }
+    save.disabled = false;
+  });
+  return el("details", { id: "add-bill" }, el("summary", { textContent: "Add a bill" }), form);
 }
 async function start() {
   let response;
@@ -77,7 +126,7 @@ async function start() {
   document.getElementById("who").textContent = data.name;
   const content = [el("h1", { textContent: "Welcome, " + data.name })];
   if (data.role === "owner") {
-    content.push(el("div", { className: "pair" }, countdown(), balanceSection(data.balance)), duesSection(data.dues));
+    content.push(el("div", { className: "pair" }, countdown(), balanceSection(data.balance)), billSection(data.billChoices), duesSection(data.dues));
     if (data.budget) content.push(budgetSection(data.budget));
     content.push(spendingSection(data.spending), barnSection(data.spending.barns));
   }

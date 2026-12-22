@@ -24,4 +24,16 @@ header a:hover { background: #0f2f44; }
 @media (max-width: 560px) { #page .amounts td { font-size: 15px; } #page .amounts th:not(:last-child), #page .amounts td:not(:last-child) { padding-right: 8px; } #page .amounts :last-child { padding-right: 0; } }
 #page .strong td { font-weight: 600; }
 #page .note { max-width: none; margin-bottom: 8px; padding: 10px 14px; background: #fdf4d3; border-radius: 6px; }
+#add-bill { width: 100%; border: 1px solid #d5dde1; border-radius: 6px; }
+#add-bill summary { min-height: 48px; padding: 12px 16px; color: #17425e; font-weight: 600; cursor: pointer; }
+#add-bill form { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 24px; padding: 8px 16px 16px; }
+#add-bill label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+#add-bill small { color: #51626d; font-size: 13px; }
+#add-bill input, #add-bill select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid #7b8b95; border-radius: 6px; background: #fff; color: inherit; font: 16px/1.4 'Public Sans', system-ui, sans-serif; }
+#add-bill button { align-self: end; min-height: 48px; border: 0; border-radius: 6px; background: #17425e; color: #fff; font: 600 16px 'Public Sans', system-ui, sans-serif; cursor: pointer; }
+#add-bill button:hover { background: #0f2f44; }
+#add-bill button:disabled { opacity: .6; cursor: default; }
+#add-bill .status { grid-column: 1 / -1; min-height: 24px; max-width: none; color: #1d5c3a; }
+#add-bill .bad { color: #a01f3e; }
+#add-bill :focus-visible { outline: 3px solid #f0c648; outline-offset: 2px; }
 a:focus-visible { outline: 3px solid #f0c648; outline-offset: 2px; }

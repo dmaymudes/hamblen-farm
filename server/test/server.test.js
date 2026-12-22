@@ -26,7 +26,10 @@ const TABS = {
   "'Spending by year'!A1:Z": [["Year", "Paint", "Oil", "Rope", "Barns", "Total spending", "Other income", "Net cost", "Spending without barns"],
     ["2023", "$9", "$1", "-", "-", "$10", "-", "$10", "$10"], ["2024", "$1", "-", "-", "$7", "$8", "-", "$8", "$1"], ["2025", "$2", "-", "$3", "-", "$5", "-", "$5", "$5"],
     ["2026", "$4", "-", "-", "$6", "$10", "-", "$10", "$4"], ["2027", "-", "-", "-", "-", "-", "-", "-", "-"], ["All years", "$16", "$1", "$3", "$13", "$33", "-", "$33", "$20"]],
-  "Budget!A1:Z": budgetTab("No")
+  "Budget!A1:Z": budgetTab("No"),
+  "Settings!A1:Z": [["Settings"], [], ["Type", "Category", "Paid by"], ["Expense", "Paint", "LLC account"], ["Refund", "Barns", "Olive"], ["Income", "Other income"]],
+  "Transactions!A1:Z": [["ID", "Date", "Year", "Type", "Category", "Payee", "Amount", "Paid by", "Counts toward", "Check or ref", "Memo", "Status", "Question", "Entered by"],
+    ["T0009", "1/5/2027", "2027", "Expense", "Paint", "Pat's Paint", "1,200.50", "Olive"], ["", "1/6/2027", "2027", "Expense", "Paint", "No number", "3.00"]]
 };
 function budgetTab(show) {
   return [["Year", "Category", "Budget", "Spent so far", "One year before", "How the amount was set", "Show to all owners?"],
@@ -38,10 +41,11 @@ function accessToken(claims, { key = access.privateKey, alg = "RS256", kid = "k1
   const body = part({ alg, kid }) + "." + part({ iss: TEAM, aud: ["farm"], nbf: now - 5, exp: now + 600, ...claims });
   return body + "." + createSign("RSA-SHA256").update(body).sign(key, "base64url");
 }
-let requested, sheetStatus;
+let requested, sheetStatus, appended;
 beforeEach(() => {
   forgetEverything();
   requested = [];
+  appended = [];
   sheetStatus = 200;
   globalThis.fetch = async (url, options) => {
     if (url === "https://oauth2.googleapis.com/token") {
@@ -51,6 +55,11 @@ beforeEach(() => {
     }
     if (url === TEAM + "/cdn-cgi/access/certs") return Response.json({ keys: [{ ...access.publicKey.export({ format: "jwk" }), kid: "k1" }] });
     assert.equal(options.headers.Authorization, "Bearer tok");
+    if (options.method === "POST") {
+      assert.equal(url, "https://sheets.googleapis.com/v4/spreadsheets/SHEET/values/Transactions!A1%3AZ:append?valueInputOption=RAW");
+      if (sheetStatus === 200) appended.push(...JSON.parse(options.body).values);
+      return Response.json({}, { status: sheetStatus });
+    }
     const ranges = new URL(url).searchParams.getAll("ranges");
     requested.push(...ranges);
     return Response.json({ valueRanges: ranges.map(r => ({ values: TABS[r] })) }, { status: sheetStatus });
@@ -144,6 +153,56 @@ test("pages are served to anyone, and www and http go to the main address", asyn
   assert.equal(moved.status, 301);
   assert.equal(moved.headers.get("location"), "https://x.test/farm/?a=1");
   assert.equal((await get("http://x.test/farm/")).headers.get("location"), "https://x.test/farm/");
+});
+const JANUARY = Date.UTC(2027, 0, 20);
+const BILL = { date: "2027-01-10", payee: "  Rae  Roofer ", amount: "$1,250.5", category: "Paint", paidBy: "Olive", check: "12", note: "=1+1" };
+async function enter(email, changes = {}, headers = {}) {
+  const now = Date.now;
+  Date.now = () => JANUARY;
+  try {
+    const token = accessToken({ email, nbf: JANUARY / 1000 - 5, exp: JANUARY / 1000 + 600 });
+    const request = new Request("https://x.test/farm/api/bills", {
+      method: "POST", headers: { "Cf-Access-Jwt-Assertion": token, Origin: "https://x.test", ...headers },
+      body: typeof changes === "string" ? changes : JSON.stringify({ ...BILL, ...changes })
+    });
+    const response = await worker.fetch(request, env);
+    return { status: response.status, body: await response.json() };
+  } finally { Date.now = now; }
+}
+test("an owner adds a bill, and what they paid themselves counts toward dues", async () => {
+  assert.deepEqual(await enter("olive@example.com"), { status: 201, body: { id: "T0010", countsToward: "Dues" } });
+  assert.deepEqual(appended, [["T0010", 46397, 2027, "Expense", "Paint", "Rae Roofer", 1250.5, "Olive", "Dues", "12", "=1+1", "Check", null, "Olive, on the site"]]);
+});
+test("barn work, LLC bills and older bills don't count toward dues", async () => {
+  for (const [changes, expected] of [[{ category: "Barns" }, "Barn work"], [{ paidBy: "LLC account" }, null], [{ date: "2026-12-30" }, "Before 2027"]]) {
+    assert.equal((await enter("tess@example.com", changes)).body.countsToward, expected);
+    assert.equal(appended.at(-1)[11], "OK", "the treasurer's own bills need no check");
+  }
+});
+test("a bill that is already there is saved only when the person says so", async () => {
+  const again = { date: "2027-01-05", payee: "pat's paint", amount: "1200.50" };
+  assert.deepEqual(await enter("olive@example.com", again), { status: 409, body: { error: "similar" } });
+  assert.deepEqual(appended, []);
+  assert.equal((await enter("olive@example.com", { ...again, evenIfSimilar: true })).status, 201);
+});
+test("incomplete or odd bills are refused with a reason", async () => {
+  for (const changes of [{ date: "" }, { date: "2027-02-30" }, { date: "2027-02-10" }, { date: "2020-01-01" }, { payee: " " }, { payee: "x".repeat(101) }, { amount: "" }, { amount: "0" },
+    { amount: "-5" }, { amount: "abc" }, { amount: "0.001" }, { amount: "9999999" }, { category: "Other income" }, { category: ["Paint"] }, { paidBy: "Stranger" }, "not json", "null", "x".repeat(6000)]) {
+    const { status, body } = await enter("olive@example.com", changes);
+    assert.equal(status, 400, JSON.stringify(changes).slice(0, 60));
+    assert.ok(body.problem);
+  }
+  assert.deepEqual(appended, []);
+});
+test("family, strangers and other sites can't add bills", async () => {
+  assert.equal((await enter("fern@example.com")).status, 404);
+  assert.equal((await enter("stranger@example.com")).status, 403);
+  assert.equal((await enter("olive@example.com", {}, { Origin: "https://evil.example.com" })).status, 403);
+  assert.equal((await enter("olive@example.com", {}, { "Cf-Access-Jwt-Assertion": "a.b.c" })).status, 401);
+  assert.deepEqual(appended, []);
+});
+test("the form offers the sheet's categories and this year's owners", async () => {
+  assert.deepEqual((await visit("olive@example.com")).body.billChoices, { categories: ["Paint", "Barns"], paidBy: ["LLC account", "Olive"] });
 });
 test("a Google failure shows only a short code", async () => {
   sheetStatus = 403;

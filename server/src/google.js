@@ -41,26 +41,39 @@ async function accessToken(env) {
   return token.value;
 }
 
-/** Returns one array of rows per range, as displayed in the sheet. */
-export async function readRanges(env, sheetId, ranges) {
+async function refuse(response, forbidden) {
+  const detail = await response.text();
+  if (detail.includes("SERVICE_DISABLED")) throw new Problem("sheets-service-off", detail);
+  if (response.status === 403) throw new Problem(forbidden, detail);
+  if (response.status === 404) throw new Problem("sheet-not-found", detail);
+  throw new Problem("sheets-error-" + response.status, detail);
+}
+
+/** Returns one array of rows per range, as displayed in the sheet. "fresh" skips the short cache. */
+export async function readRanges(env, sheetId, ranges, { fresh = false } = {}) {
   const key = sheetId + "|" + ranges.join("|");
   const hit = cache.get(key);
-  if (hit && hit.expires > Date.now()) return hit.rows;
+  if (!fresh && hit && hit.expires > Date.now()) return hit.rows;
 
   const query = ranges.map(r => "ranges=" + encodeURIComponent(r)).join("&");
   const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchGet?${query}`, {
     headers: { Authorization: "Bearer " + await accessToken(env) }
   });
-  if (!response.ok) {
-    const detail = await response.text();
-    if (detail.includes("SERVICE_DISABLED")) throw new Problem("sheets-service-off", detail);
-    if (response.status === 403) throw new Problem("sheet-not-shared", detail);
-    if (response.status === 404) throw new Problem("sheet-not-found", detail);
-    throw new Problem("sheets-error-" + response.status, detail);
-  }
+  if (!response.ok) await refuse(response, "sheet-not-shared");
   const rows = (await response.json()).valueRanges.map(v => v.values || []);
   cache.set(key, { rows, expires: Date.now() + CACHE_MS });
   return rows;
+}
+
+/** Adds one row below a tab's last row. RAW keeps typed text as text, so nobody can add a formula. */
+export async function appendRow(env, sheetId, range, row) {
+  const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}:append?valueInputOption=RAW`, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + await accessToken(env), "Content-Type": "application/json" },
+    body: JSON.stringify({ values: [row] })
+  });
+  if (!response.ok) await refuse(response, "sheet-not-editable");
+  cache.clear();
 }
 
 export function forgetEverything() { // for tests

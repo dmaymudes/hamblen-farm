@@ -1,4 +1,5 @@
 import { identify } from "./access.js";
+import { addBill, billChoices, checkBill } from "./bills.js";
 import { readRanges } from "./google.js";
 import { Problem } from "./problem.js";
 import { syncSignInList } from "./sync.js";
@@ -44,13 +45,32 @@ function budget(rows, title) {
   return { year, draft, lines: lines.map(b => [b.Category, b.Budget, b["Spent so far"], b["One year before"]]) };
 }
 
+const SETTINGS = "Settings!A1:Z";
+
+async function saveBill(request, env, person) {
+  // Browsers send a page's own address as Origin, so another site can't submit this form for someone who is signed in.
+  if (request.headers.get("Origin") !== new URL(request.url).origin) return json({ error: "other-site" }, 403);
+  const body = await request.text();
+  let input = null;
+  if (body.length < 5000) try { input = JSON.parse(body); } catch (e) { /* refused below */ }
+  if (!input || typeof input !== "object") return json({ error: "bill", problem: "The bill could not be read. Reload the page and try again." }, 400);
+
+  const [settings, dues] = await readRanges(env, env.FINANCE_SHEET_ID, [SETTINGS, "Dues!A1:Z"]);
+  const { bill, problem } = checkBill(input, billChoices(settings, table(dues, ["Year", "Owner"])));
+  if (problem) return json({ error: "bill", problem }, 400);
+  const saved = await addBill(env, bill, person, input.evenIfSimilar === true);
+  return saved.similar ? json({ error: "similar" }, 409) : json(saved, 201);
+}
+
 async function finances(env, title) {
-  const [dues, balances, spent, planned] = await readRanges(env, env.FINANCE_SHEET_ID,
-    ["Dues!A1:Z", "'Bank balance'!A1:Z", "'Spending by year'!A1:Z", "Budget!A1:Z"]);
+  const [dues, balances, spent, planned, settings] = await readRanges(env, env.FINANCE_SHEET_ID,
+    ["Dues!A1:Z", "'Bank balance'!A1:Z", "'Spending by year'!A1:Z", "Budget!A1:Z", SETTINGS]);
+  const owed = table(dues, ["Year", "Owner", "Still to pay", "Paid in", "Bills paid directly", "Dues"]);
   const dated = table(balances, ["Date", "Balance"]).filter(b => b.Balance && !isNaN(Date.parse(b.Date)));
   dated.sort((a, b) => Date.parse(b.Date) - Date.parse(a.Date));
   return {
-    dues: table(dues, ["Year", "Owner", "Still to pay", "Paid in", "Bills paid directly", "Dues"]),
+    dues: owed,
+    billChoices: billChoices(settings, owed),
     spending: spending(spent),
     budget: budget(planned, title),
     balance: dated[0] && Date.now() - Date.parse(dated[0].Date) < BALANCE_DAYS * 86400000 ? dated[0] : null
@@ -72,6 +92,7 @@ export default {
       const { email, person } = await identify(request, env);
       if (!email) return json({ error: "signed-out" }, 401);
       if (!person) return json({ error: "not-invited", email }, 403);
+      if (request.method === "POST" && pathname === "/farm/api/bills" && person.role === "owner") return await saveBill(request, env, person);
       if (request.method !== "GET" || pathname !== "/farm/api/home") return json({ error: "not-found" }, 404);
       const home = { name: person.name, role: person.role };
       if (person.role === "owner") Object.assign(home, await finances(env, person.title));
