@@ -43,6 +43,7 @@ export default {
   },
 
   async scheduled(event, env) {
-    await syncSignInList(env);
+    const result = await syncSignInList(env); // "updated", "same", or "off" when the Cloudflare token isn't set
+    console.log("Sign-in list check: " + result);
   }
 };
