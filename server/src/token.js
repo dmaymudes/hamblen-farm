@@ -48,7 +48,8 @@ export async function signedInEmail(request, env) {
 
   const now = Date.now() / 1000;
   if (claims.iss !== env.ACCESS_TEAM) return refuse("wrong issuer");
-  if (![].concat(claims.aud).includes(env.ACCESS_AUD)) return refuse("wrong audience");
+  const audiences = env.ACCESS_AUD.split(",").map(a => a.trim()).filter(Boolean);
+  if (![].concat(claims.aud).some(a => audiences.includes(a))) return refuse("wrong audience");
   if (!(claims.exp > now) || claims.nbf > now + 60) return refuse("expired token");
   return claims.email || refuse("no email in token");
 }

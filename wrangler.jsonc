@@ -6,14 +6,14 @@
   "preview_urls": false,
   "observability": { "enabled": true },
   "triggers": { "crons": ["*/10 * * * *"] }, // matches the sign-in list to the People tab
-  "assets": { "directory": "./server/public", "run_worker_first": ["/farm/api/*"] },
+  "assets": { "directory": "./server/public", "binding": "ASSETS", "run_worker_first": true },
   // Public identifiers only. GOOGLE_SERVICE_ACCOUNT and ACCESS_API_TOKEN are secrets, set in the Cloudflare dashboard.
   "vars": {
     "FINANCE_SHEET_ID": "11hKBJBIpeODkKxZZFbAkjgzZPJr5Z4wHu0sQcj-BydU",
     "ACCESS_TEAM": "https://quiet-grass-028f.cloudflareaccess.com",
     "ACCESS_ACCOUNT": "df9912445b82576659f9afe30e389414",
     "ACCESS_POLICY": "Owner emails",
-    // The Access application's audience tag. It changes if that application is deleted and made again.
+    // Audience tags of the Access applications in front of this site, separated by commas. A new application has a new tag.
     "ACCESS_AUD": "04769fdbcc4f43762715692651dffd7f7d0f2594ae79fa01b0caa362ec0b97b9"
   }
 }

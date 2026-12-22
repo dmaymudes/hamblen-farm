@@ -27,7 +27,13 @@ async function finances(env) {
 
 export default {
   async fetch(request, env) {
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url), { pathname } = url;
+    if (url.hostname.startsWith("www.")) {
+      url.hostname = url.hostname.slice(4);
+      return Response.redirect(url.href, 301);
+    }
+    if (!pathname.startsWith("/farm/api/")) return env.ASSETS.fetch(request); // pages hold no private data
+
     try {
       const { email, person } = await identify(request, env);
       if (!email) return json({ error: "signed-out" }, 401);

@@ -12,7 +12,8 @@ const stranger = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const TEAM = "https://team.example.com";
 const env = {
   ACCESS_TEAM: TEAM,
-  ACCESS_AUD: "farm",
+  ACCESS_AUD: "older, farm",
+  ASSETS: { fetch: async () => new Response("page") },
   FINANCE_SHEET_ID: "SHEET",
   GOOGLE_SERVICE_ACCOUNT: JSON.stringify({ client_email: "robot@example.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) })
 };
@@ -89,6 +90,7 @@ test("missing, forged, expired or borrowed tokens are refused without reading th
     "other signer": accessToken({ email }, { key: stranger.privateKey }),
     "no algorithm": accessToken({ email }, { alg: "none" }),
     "unknown key": accessToken({ email }, { kid: "k2" }),
+    "blank audience": accessToken({ email, aud: [""] }),
     expired: accessToken({ email, exp: 1000 }),
     "no expiry": accessToken({ email, exp: undefined }),
     "not yet valid": accessToken({ email, nbf: 9999999999 }),
@@ -108,6 +110,14 @@ test("blank addresses never match a row without one", () => {
 test("other paths and methods are not found", async () => {
   assert.equal((await visit("tess@example.com", "/farm/api/other")).status, 404);
   assert.equal((await visit("tess@example.com", "/farm/api/home", "POST")).status, 404);
+});
+test("pages are served to anyone, and www goes to the main address", async () => {
+  const get = url => worker.fetch(new Request(url), env);
+  assert.equal(await (await get("https://x.test/")).text(), "page");
+  assert.deepEqual(requested, []);
+  const moved = await get("https://www.x.test/farm/?a=1");
+  assert.equal(moved.status, 301);
+  assert.equal(moved.headers.get("location"), "https://x.test/farm/?a=1");
 });
 test("a Google failure shows only a short code", async () => {
   sheetStatus = 403;
