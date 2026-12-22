@@ -107,11 +107,22 @@ test("other paths and methods are not found", async () => {
   assert.equal((await visit("tess@example.com", "/farm/api/other")).status, 404);
   assert.equal((await visit("tess@example.com", "/farm/api/home", "POST")).status, 404);
 });
-test("a Google failure shows no details", async () => {
+test("a Google failure shows only a short code", async () => {
   sheetStatus = 403;
   const { status, body } = await visit("tess@example.com");
   assert.equal(status, 500);
-  assert.deepEqual(body, { error: "server" });
+  assert.deepEqual(body, { error: "server", code: "sheet-not-shared" });
+});
+test("each problem with the Google key has its own code, and never shows the key", async () => {
+  const saved = env.GOOGLE_SERVICE_ACCOUNT;
+  const cases = [[undefined, "google-key-missing"], ["secret text", "google-key-not-json"], ['{"type":"x"}', "google-key-incomplete"],
+    ['{"client_email":"a","private_key":"secret"}', "google-key-damaged"]];
+  try {
+    for (const [value, code] of cases) {
+      env.GOOGLE_SERVICE_ACCOUNT = value;
+      assert.deepEqual((await visit("tess@example.com")).body, { error: "server", code });
+    }
+  } finally { env.GOOGLE_SERVICE_ACCOUNT = saved; }
 });
 test("repeat visits reuse the last read for a short while", async () => {
   await visit("fern@example.com");

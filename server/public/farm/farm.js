@@ -45,7 +45,7 @@ async function start() {
   const data = await response.json().catch(() => ({}));
   if (response.status === 401) return message("You’re signed out", "Reload the page to sign in again.");
   if (response.status === 403) return message("You’re not on the list yet", "You signed in as " + data.email + ". Ask the person who invited you to add this address, or sign out and use another one.");
-  if (!response.ok) return message("Something went wrong", "The farm’s pages could not load. Try again in a few minutes.");
+  if (!response.ok) return message("Something went wrong", "The farm’s pages could not load. Try again in a few minutes. If it keeps happening, pass on this code: " + (data.code || response.status) + ".");
 
   document.getElementById("who").textContent = data.name;
   const content = [el("h1", { textContent: "Welcome, " + data.name })];

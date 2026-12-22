@@ -1,5 +1,6 @@
 // The one place that decides who someone is and what they may see.
 import { readRanges } from "./google.js";
+import { Problem } from "./problem.js";
 import { signedInEmail } from "./token.js";
 
 const ROLES = { treasurer: "owner", owner: "owner", family: "family" };
@@ -11,7 +12,7 @@ export function findPerson(rows, email) {
   const columns = head.map(clean);
   const name = columns.indexOf("name"), role = columns.indexOf("role");
   const address = columns.findIndex(c => c === "email" || c === "google account");
-  if (name < 0 || role < 0 || address < 0) throw new Error("The People tab needs Name, Role and Email columns");
+  if (name < 0 || role < 0 || address < 0) throw new Problem("people-tab-columns");
 
   const wanted = clean(email);
   if (!wanted) return null;

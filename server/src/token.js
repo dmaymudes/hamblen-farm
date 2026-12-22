@@ -1,5 +1,7 @@
 // Checks the signed token that Cloudflare Access adds to each request it lets through.
 // Workers that also serve static files don't get ctx.access, so the token is verified here.
+import { Problem } from "./problem.js";
+
 const CERTS_MS = 60 * 60 * 1000;
 let certs = null; // { url, keys, expires }
 
@@ -18,14 +20,14 @@ async function findKey(env, kid) {
   const lookup = () => certs.keys.find(k => k.kid === kid);
   if (certs && certs.url === url && certs.expires > Date.now() && lookup()) return lookup();
   const response = await fetch(url); // also refetches when Cloudflare has changed its keys
-  if (!response.ok) throw new Error("Cloudflare's sign-in keys answered " + response.status);
+  if (!response.ok) throw new Problem("access-keys-unavailable", String(response.status));
   certs = { url, keys: (await response.json()).keys, expires: Date.now() + CERTS_MS };
   return lookup();
 }
 
 /** Returns the signed-in person's email address, or null if the token is missing or not valid for this site. */
 export async function signedInEmail(request, env) {
-  if (!env.ACCESS_TEAM || !env.ACCESS_AUD) throw new Error("ACCESS_TEAM and ACCESS_AUD must be set");
+  if (!env.ACCESS_TEAM || !env.ACCESS_AUD) throw new Problem("access-not-configured");
   const token = findToken(request);
   if (!token) return refuse("no token");
 

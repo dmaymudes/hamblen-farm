@@ -1,5 +1,6 @@
 import { identify } from "./access.js";
 import { readRanges } from "./google.js";
+import { Problem } from "./problem.js";
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -7,7 +8,7 @@ const json = (body, status = 200) => Response.json(body, { status, headers: { "C
 function table(rows, wanted) {
   const [head = [], ...body] = rows;
   const missing = wanted.filter(h => !head.includes(h));
-  if (missing.length) throw new Error("Missing columns: " + missing.join(", "));
+  if (missing.length) throw new Problem("sheet-columns", "missing " + missing.join(", "));
   return body.filter(r => r.some(Boolean)).map(r => Object.fromEntries(wanted.map(h => [h, r[head.indexOf(h)] ?? ""])));
 }
 
@@ -34,7 +35,7 @@ export default {
       return json(home);
     } catch (e) {
       console.error(e.message); // the details go to the log, not to the visitor
-      return json({ error: "server" }, 500);
+      return json({ error: "server", code: e instanceof Problem ? e.code : "unexpected" }, 500);
     }
   }
 };
