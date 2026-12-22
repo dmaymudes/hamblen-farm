@@ -21,10 +21,10 @@ export function listPeople(rows) {
   }));
 }
 
-/** Finds an email address on the People tab. Returns { name, role } or null. */
+/** Finds an email address on the People tab. Returns { name, title, role } or null. */
 export function findPerson(rows, email) {
   const person = listPeople(rows).find(p => p.emails.includes(clean(email)));
-  return person ? { name: person.name, role: person.role } : null;
+  return person ? { name: person.name, title: person.title, role: person.role } : null;
 }
 
 export async function readPeople(env) {

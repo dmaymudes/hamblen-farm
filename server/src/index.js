@@ -15,12 +15,44 @@ function table(rows, wanted) {
   return body.filter(r => r.some(Boolean)).map(r => Object.fromEntries(wanted.map(h => [h, r[head.indexOf(h)] ?? ""])));
 }
 
-async function finances(env) {
-  const [dues, balances] = await readRanges(env, env.FINANCE_SHEET_ID, ["Dues!A1:Z", "'Bank balance'!A1:Z"]);
+const EXTRA_COLUMNS = ["Year", "Barns", "Total spending", "Other income", "Net cost", "Spending without barns"];
+const SPENDING_YEARS = 3;
+
+/** Recent years of spending by category. The barns are a project of their own, so they are kept apart. */
+function spending(rows) {
+  const categories = (rows[0] || []).filter(h => h && !EXTRA_COLUMNS.includes(h));
+  const all = table(rows, ["Year", ...categories, "Barns", "Spending without barns"]);
+  const isBlank = amount => !/[1-9]/.test(amount); // the sheet shows zero as "-"
+  const years = all.filter(y => /^\d{4}$/.test(y.Year) && !(isBlank(y.Barns) && isBlank(y["Spending without barns"])))
+    .sort((a, b) => b.Year - a.Year);
+  const recent = years.slice(0, SPENDING_YEARS);
+  return {
+    years: recent.map(y => y.Year),
+    rows: categories.map(c => [c, ...recent.map(y => y[c])]).filter(r => !r.slice(1).every(isBlank)),
+    total: recent.map(y => y["Spending without barns"]),
+    barns: { years: years.filter(y => !isBlank(y.Barns)).map(y => [y.Year, y.Barns]), total: all.find(y => y.Year === "All years")?.Barns ?? "" }
+  };
+}
+
+/** The newest budget. Until the sheet says to show it to all owners, only the treasurer gets it, marked as a draft. */
+function budget(rows, title) {
+  const all = table(rows, ["Year", "Category", "Budget", "Spent so far", "One year before", "Show to all owners?"]);
+  const year = all.map(b => b.Year).sort().at(-1);
+  const lines = all.filter(b => b.Year === year);
+  const draft = !lines.some(b => b["Show to all owners?"].trim().toLowerCase() === "yes");
+  if (!lines.length || (draft && title !== "treasurer")) return null;
+  return { year, draft, lines: lines.map(b => [b.Category, b.Budget, b["Spent so far"], b["One year before"]]) };
+}
+
+async function finances(env, title) {
+  const [dues, balances, spent, planned] = await readRanges(env, env.FINANCE_SHEET_ID,
+    ["Dues!A1:Z", "'Bank balance'!A1:Z", "'Spending by year'!A1:Z", "Budget!A1:Z"]);
   const dated = table(balances, ["Date", "Balance"]).filter(b => b.Balance && !isNaN(Date.parse(b.Date)));
   dated.sort((a, b) => Date.parse(b.Date) - Date.parse(a.Date));
   return {
     dues: table(dues, ["Year", "Owner", "Still to pay", "Paid in", "Bills paid directly", "Dues"]),
+    spending: spending(spent),
+    budget: budget(planned, title),
     balance: dated[0] && Date.now() - Date.parse(dated[0].Date) < BALANCE_DAYS * 86400000 ? dated[0] : null
   };
 }
@@ -42,7 +74,7 @@ export default {
       if (!person) return json({ error: "not-invited", email }, 403);
       if (request.method !== "GET" || pathname !== "/farm/api/home") return json({ error: "not-found" }, 404);
       const home = { name: person.name, role: person.role };
-      if (person.role === "owner") Object.assign(home, await finances(env));
+      if (person.role === "owner") Object.assign(home, await finances(env, person.title));
       return json(home);
     } catch (e) {
       console.error(e.message); // the details go to the log, not to the visitor

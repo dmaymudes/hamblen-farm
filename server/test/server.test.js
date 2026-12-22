@@ -22,8 +22,16 @@ const TABS = {
   "People!A1:Z": [["Name", "Role", "Google account"], ["Tess", "Treasurer", "tess@example.com"], ["Olive", "Owner", "Olive@Example.com, olive2@example.com"],
     ["Fern", "Family", "fern@example.com"], ["Nobody", "Owner", ""], ["Odd", "Guest", "odd@example.com"]],
   "Dues!A1:Z": [["Year", "Owner", "Dues", "Private note", "Paid in", "Bills paid directly", "Still to pay"], ["2027", "Olive", "$10.00", "hidden", "$4.00", "$1.00", "$5.00"]],
-  "'Bank balance'!A1:Z": [["Date", "Balance"], [RECENT, "$20.00"], ["5/10/2021", "$1.00"]]
+  "'Bank balance'!A1:Z": [["Date", "Balance"], [RECENT, "$20.00"], ["5/10/2021", "$1.00"]],
+  "'Spending by year'!A1:Z": [["Year", "Paint", "Oil", "Rope", "Barns", "Total spending", "Other income", "Net cost", "Spending without barns"],
+    ["2023", "$9", "$1", "-", "-", "$10", "-", "$10", "$10"], ["2024", "$1", "-", "-", "$7", "$8", "-", "$8", "$1"], ["2025", "$2", "-", "$3", "-", "$5", "-", "$5", "$5"],
+    ["2026", "$4", "-", "-", "$6", "$10", "-", "$10", "$4"], ["2027", "-", "-", "-", "-", "-", "-", "-", "-"], ["All years", "$16", "$1", "$3", "$13", "$33", "-", "$33", "$20"]],
+  "Budget!A1:Z": budgetTab("No")
 };
+function budgetTab(show) {
+  return [["Year", "Category", "Budget", "Spent so far", "One year before", "How the amount was set", "Show to all owners?"],
+    ["2026", "Paint", "$1", "$1", "$1", "", "Yes"], ["2027", "Paint", "$5", "-", "$4", "guess", show], ["2027", "Total", "$5", "-", "$4"]];
+}
 const part = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 function accessToken(claims, { key = access.privateKey, alg = "RS256", kid = "k1" } = {}) {
   const now = Math.floor(Date.now() / 1000);
@@ -62,6 +70,23 @@ test("owner sees dues and the latest balance, and only the expected columns", as
   assert.equal(body.dues[0]["Still to pay"], "$5.00");
   assert.ok(!JSON.stringify(body).includes("hidden"));
   assert.equal(headers.get("cache-control"), "no-store");
+});
+test("owners see recent spending by category, with the barns kept apart", async () => {
+  assert.deepEqual((await visit("olive@example.com")).body.spending, {
+    years: ["2026", "2025", "2024"],
+    rows: [["Paint", "$4", "$2", "$1"], ["Rope", "-", "$3", "-"]],
+    total: ["$4", "$5", "$1"],
+    barns: { years: [["2026", "$6"], ["2024", "$7"]], total: "$13" }
+  });
+});
+test("a draft budget goes to the treasurer only, until the sheet says to show it", async () => {
+  const lines = [["Paint", "$5", "-", "$4"], ["Total", "$5", "-", "$4"]];
+  assert.deepEqual((await visit("tess@example.com")).body.budget, { year: "2027", draft: true, lines });
+  assert.equal((await visit("olive@example.com")).body.budget, null);
+  forgetEverything();
+  TABS["Budget!A1:Z"] = budgetTab("Yes");
+  try { assert.deepEqual((await visit("olive@example.com")).body.budget, { year: "2027", draft: false, lines }); }
+  finally { TABS["Budget!A1:Z"] = budgetTab("No"); }
 });
 test("treasurer counts as an owner, and case does not matter", async () => {
   assert.equal((await visit("TESS@example.com")).body.role, "owner");

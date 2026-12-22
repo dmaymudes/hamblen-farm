@@ -11,6 +11,7 @@ This repository is public. Keep names, financial details and other private infor
 - Cloudflare Access handles signing in, with Google or an emailed code. The Worker checks the signed token Access adds to each request and refuses any data request without a valid one.
 - The Worker reads the finance sheet as a Google service account. Its key is the Cloudflare secret `GOOGLE_SERVICE_ACCOUNT` (the whole JSON file) and must never be in this repository.
 - The People tab of that sheet decides who sees what: Role is Treasurer, Owner or Family, and "Google account" (or "Email") holds the address the person signs in with. All of this is decided in `server/src/access.js`.
+- Owners see dues, the bank balance, recent spending by category, and the barns as a separate project. The Budget tab goes to the treasurer only until its "Show to all owners?" column says Yes. Columns are found by their headers, so renaming a header in the sheet breaks the page.
 - Every push to `main` deploys: Cloudflare runs `npx wrangler deploy`, which reads `wrangler.jsonc`. That file sits at the top of the repository on purpose: without it, Cloudflare publishes `docs/` instead of the server. Builds for other branches are turned off.
 - Every ten minutes the Worker makes the emails in the Access policy named in `ACCESS_POLICY` match the People tab (`server/src/sync.js`). It needs the secret `ACCESS_API_TOKEN`, a Cloudflare token with only the "Access: Policies Edit" permission; without it, nothing is changed.
 

@@ -19,4 +19,9 @@ header a:hover { background: #0f2f44; }
 #page th, #page td { padding: 10px 12px 10px 0; text-align: left; border-bottom: 1px solid #d5dde1; }
 #page th { font-size: 14px; color: #51626d; }
 #page .num { text-align: right; font-variant-numeric: tabular-nums; }
+#page .amounts { min-width: 0; }
+#page .amounts th { vertical-align: bottom; }
+@media (max-width: 560px) { #page .amounts td { font-size: 15px; } #page .amounts th:not(:last-child), #page .amounts td:not(:last-child) { padding-right: 8px; } #page .amounts :last-child { padding-right: 0; } }
+#page .strong td { font-weight: 600; }
+#page .note { max-width: none; margin-bottom: 8px; padding: 10px 14px; background: #fdf4d3; border-radius: 6px; }
 a:focus-visible { outline: 3px solid #f0c648; outline-offset: 2px; }

@@ -36,6 +36,33 @@ function duesSection(dues) {
     el("tbody", {}, ...dues.filter(d => Number(d.Year) === year)
       .map(d => el("tr", {}, ...columns.map(c => cell("td", c, wholeDollars(d[c])))))))));
 }
+/** A table whose first column is text and whose other columns are amounts. "strong" names rows to set in bold. */
+function amounts(columns, rows, strong = []) {
+  const cells = (tag, row) => row.map((text, i) => el(tag, { className: i ? "num" : "", textContent: text }));
+  return el("div", { className: "scroll" }, el("table", { className: "amounts" },
+    el("thead", {}, el("tr", {}, ...cells("th", columns))),
+    el("tbody", {}, ...rows.map(r => el("tr", { className: strong.includes(r[0]) ? "strong" : "" }, ...cells("td", r))))));
+}
+function spendingSection(spending) {
+  const section = el("section", {}, el("h2", { textContent: "Where the money went" }));
+  if (!spending.years.length) section.append(el("p", { textContent: "No spending has been recorded yet." }));
+  else section.append(el("p", { className: "mut", textContent: "Bills recorded so far. Barn work is listed separately below." }),
+    amounts(["Category", ...spending.years], [...spending.rows, ["Total", ...spending.total]], ["Total"]));
+  return section;
+}
+function budgetSection(budget) {
+  const section = el("section", {}, el("h2", { textContent: "Budget for " + budget.year }));
+  if (budget.draft) section.append(el("p", { className: "note", textContent: "Draft. Only you can see this. To show it to the other owners, change “Show to all owners?” to Yes on the finance sheet’s Budget tab." }));
+  section.append(amounts(["Category", "Budget", "Spent so far", "Spent in " + (budget.year - 1)], budget.lines, ["Total"]));
+  return section;
+}
+function barnSection(barns) {
+  const section = el("section", {}, el("h2", { textContent: "Barn project" }),
+    el("p", { className: "mut", textContent: "Work on the barns runs over several years and is not part of the yearly budget." }));
+  if (barns.years.length) section.append(amounts(["Year", "Spent"], [...barns.years, ["Total so far", barns.total]], ["Total so far"]));
+  else section.append(el("p", { textContent: "Nothing has been spent yet." }));
+  return section;
+}
 async function start() {
   let response;
   try { response = await fetch("api/home", { redirect: "manual" }); }
@@ -49,7 +76,11 @@ async function start() {
 
   document.getElementById("who").textContent = data.name;
   const content = [el("h1", { textContent: "Welcome, " + data.name })];
-  if (data.role === "owner") content.push(el("div", { className: "pair" }, countdown(), balanceSection(data.balance)), duesSection(data.dues));
+  if (data.role === "owner") {
+    content.push(el("div", { className: "pair" }, countdown(), balanceSection(data.balance)), duesSection(data.dues));
+    if (data.budget) content.push(budgetSection(data.budget));
+    content.push(spendingSection(data.spending), barnSection(data.spending.barns));
+  }
   else content.push(countdown());
   content.push(el("p", { className: "mut", textContent: "The calendar, notes, to-dos and photos are still being built." }));
   page.replaceChildren(...content);
