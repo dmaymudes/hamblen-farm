@@ -1,6 +1,8 @@
 # Hamblen Farm
 
-The public landing page for a private family site. It is a single static page, `index.html`, served by GitHub Pages with no build step.
+The public landing page for a private family site. It is a single static page, `docs/index.html`, served by GitHub Pages with no build step.
+
+Only the files in `docs/` are published to the site. Everything else in the repository stays off the site, but is still public on GitHub.
 
 The sign-in button is a placeholder and does not sign anyone in yet.
 
