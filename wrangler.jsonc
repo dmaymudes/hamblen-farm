@@ -1,11 +1,11 @@
 {
   "name": "hamblen-farm",
-  "main": "src/index.js",
+  "main": "server/src/index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
-  "assets": { "directory": "./public", "run_worker_first": ["/farm/api/*"] },
+  "assets": { "directory": "./server/public", "run_worker_first": ["/farm/api/*"] },
   // Public identifier only. The key that opens the sheet is the secret GOOGLE_SERVICE_ACCOUNT, set in the Cloudflare dashboard.
   "vars": { "FINANCE_SHEET_ID": "11hKBJBIpeODkKxZZFbAkjgzZPJr5Z4wHu0sQcj-BydU" }
 }

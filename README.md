@@ -22,6 +22,6 @@ A version of the site that runs as a Cloudflare Worker, so nobody has to pick fi
 - Cloudflare Access handles signing in, with Google or an emailed code. The Worker refuses any data request that did not come through Access.
 - The Worker reads the finance sheet as a Google service account. Its key is the Cloudflare secret `GOOGLE_SERVICE_ACCOUNT` (the whole JSON file) and must never be in this repository.
 - The People tab of that sheet decides who sees what: Role is Treasurer, Owner or Family, and "Google account" (or "Email") holds the address the person signs in with. All of this is decided in `server/src/access.js`.
-- Every push to `main` deploys: Cloudflare builds it with root directory `server` and the deploy command `npx wrangler deploy`. Builds for other branches are turned off.
+- Every push to `main` deploys: Cloudflare runs `npx wrangler deploy`, which reads `wrangler.jsonc`. That file sits at the top of the repository on purpose: without it, Cloudflare publishes `docs/` instead of the server. Builds for other branches are turned off.
 
 To test: `cd server && npm install && npm test`.
