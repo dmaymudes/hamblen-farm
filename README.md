@@ -1,9 +1,16 @@
 # Hamblen Farm
 
-The public landing page for a private family site. It is a single static page, `docs/index.html`, served by GitHub Pages with no build step.
+A private family site: a public landing page, and pages that open after a Google sign-in. It is static, served by GitHub Pages from `docs/` with no build step. The private information lives in Google Sheets, never here.
 
 Only the files in `docs/` are published to the site. Everything else in the repository stays off the site, but is still public on GitHub.
 
-The sign-in button is a placeholder and does not sign anyone in yet.
+## Sign-in
+
+- `docs/config.js` holds the Google client ID, browser API key, project number and sheet IDs. These are public identifiers. Until the first three are filled in, the button says sign-in isn't ready.
+- `docs/app.js` asks only for Google's per-file permission (`drive.file`). The first time, each person picks the farm's sheets in Google's picker, which lists only the sheets shared with them.
+- Access follows each sheet's sharing settings. Whoever can open the finance sheet sees the owner pages; whoever can open only the family sheet sees the family pages.
+- `?demo=owner` and `?demo=family` show the pages with invented data (`docs/sample.js`) and no sign-in.
+
+To run it locally: `python3 -m http.server 8000 --directory docs`.
 
 This repository is public. Keep names, financial details and other private information out of the code, commits, issues and pull requests.

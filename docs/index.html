@@ -25,15 +25,18 @@ button:hover { background: #e8eef0; }
 button:focus-visible { outline: 3px solid #f0c648; outline-offset: 2px; }
 .picture { flex: 2 1 460px; min-width: 0; min-height: 340px; position: relative; }
 .picture svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.fine { font-size: 14px; } .fine a { color: #fff; }
 </style>
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-<main>
+<main id="landing">
 <div class="welcome">
 <h1>Hamblen Farm</h1>
-<p class="lead">Welcome. This is a private site for the family.</p>
+<p class="lead">Welcome. This is a private site where the family keeps the farm’s calendar, notes and shared expenses.</p>
 <button type="button" id="sign-in">Sign in with Google</button>
 <p class="note" id="sign-in-note" role="status"></p>
+<p class="fine"><a href="privacy.html">Privacy policy</a></p>
 </div>
 <div class="picture">
 <svg viewBox="0 0 800 420" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Drawing of a white farmhouse in a meadow, with water behind it">
@@ -59,11 +62,16 @@ button:focus-visible { outline: 3px solid #f0c648; outline-offset: 2px; }
 </svg>
 </div>
 </main>
-<script>
-// Placeholder until Google sign-in is connected.
-document.getElementById('sign-in').addEventListener('click', () => {
-  document.getElementById('sign-in-note').textContent = 'Sign-in isn’t ready yet. Please check back soon.';
-});
-</script>
+<div id="app" hidden>
+<p id="demo-note" hidden>Sample view. Everything here is invented.</p>
+<header>
+<span class="brand">Hamblen Farm</span>
+<span class="account"><span id="who"></span><button type="button" id="sign-out">Sign out</button></span>
+</header>
+<div id="page" role="main" aria-live="polite"></div>
+</div>
+<script src="config.js"></script>
+<script src="sample.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
