@@ -1,0 +1,22 @@
+* { box-sizing: border-box; }
+h1, p { margin: 0; }
+body { margin: 0; background: #fff; color: #16242e; font: 16px/1.5 'Public Sans', system-ui, sans-serif; }
+body header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; padding: 12px 20px; background: #17425e; color: #fff; }
+.brand { font: 400 24px 'Libre Caslon Text', Georgia, serif; }
+.account { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 14px; }
+header a { display: inline-flex; align-items: center; min-height: 44px; border: 1px solid #fff; border-radius: 6px; text-decoration: none; padding: 6px 14px; background: transparent; color: #fff; font-size: 14px; }
+header a:hover { background: #0f2f44; }
+#page { max-width: 960px; margin: 0 auto; padding: 32px 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 24px; }
+#page h1 { font: 400 36px/1.1 'Libre Caslon Text', Georgia, serif; }
+#page h2 { margin: 0 0 6px; font: 400 22px/1.2 'Libre Caslon Text', Georgia, serif; }
+#page p { max-width: 60ch; }
+#page section { width: 100%; }
+#page .pair { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; }
+#page .big { font: 400 48px/1.2 'Libre Caslon Text', Georgia, serif; color: #b3264a; }
+#page .mut { color: #51626d; font-size: 14px; }
+#page .scroll { overflow-x: auto; }
+#page table { width: 100%; min-width: 560px; border-collapse: collapse; }
+#page th, #page td { padding: 10px 12px 10px 0; text-align: left; border-bottom: 1px solid #d5dde1; }
+#page th { font-size: 14px; color: #51626d; }
+#page .num { text-align: right; font-variant-numeric: tabular-nums; }
+a:focus-visible { outline: 3px solid #f0c648; outline-offset: 2px; }

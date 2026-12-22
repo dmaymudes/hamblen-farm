@@ -1,0 +1,40 @@
+import { identify } from "./access.js";
+import { readRanges } from "./google.js";
+
+const json = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+
+/** Picks columns by header, so the sheet's columns can be reordered and new ones stay private. */
+function table(rows, wanted) {
+  const [head = [], ...body] = rows;
+  const missing = wanted.filter(h => !head.includes(h));
+  if (missing.length) throw new Error("Missing columns: " + missing.join(", "));
+  return body.filter(r => r.some(Boolean)).map(r => Object.fromEntries(wanted.map(h => [h, r[head.indexOf(h)] ?? ""])));
+}
+
+async function finances(env) {
+  const [dues, balances] = await readRanges(env, env.FINANCE_SHEET_ID, ["Dues!A1:Z", "'Bank balance'!A1:Z"]);
+  const dated = table(balances, ["Date", "Balance"]).filter(b => b.Balance && !isNaN(Date.parse(b.Date)));
+  dated.sort((a, b) => Date.parse(b.Date) - Date.parse(a.Date));
+  return {
+    dues: table(dues, ["Year", "Owner", "Still to pay", "Paid in", "Bills paid directly", "Dues"]),
+    balance: dated[0] ?? null
+  };
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const { pathname } = new URL(request.url);
+    try {
+      const { email, person } = await identify(env, ctx);
+      if (!email) return json({ error: "signed-out" }, 401);
+      if (!person) return json({ error: "not-invited", email }, 403);
+      if (request.method !== "GET" || pathname !== "/farm/api/home") return json({ error: "not-found" }, 404);
+      const home = { name: person.name, role: person.role };
+      if (person.role === "owner") Object.assign(home, await finances(env));
+      return json(home);
+    } catch (e) {
+      console.error(e.message); // the details go to the log, not to the visitor
+      return json({ error: "server" }, 500);
+    }
+  }
+};

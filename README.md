@@ -14,3 +14,14 @@ Only the files in `docs/` are published to the site. Everything else in the repo
 To run it locally: `python3 -m http.server 8000 --directory docs`.
 
 This repository is public. Keep names, financial details and other private information out of the code, commits, issues and pull requests.
+
+## Trial server (`server/`)
+
+A version of the site that runs as a Cloudflare Worker, so nobody has to pick files. It is separate from `docs/` and does not affect the live site.
+
+- Cloudflare Access handles signing in, with Google or an emailed code. The Worker refuses any data request that did not come through Access.
+- The Worker reads the finance sheet as a Google service account. Its key is the Cloudflare secret `GOOGLE_SERVICE_ACCOUNT` (the whole JSON file) and must never be in this repository.
+- The People tab of that sheet decides who sees what: Role is Treasurer, Owner or Family, and "Google account" (or "Email") holds the address the person signs in with. All of this is decided in `server/src/access.js`.
+- Cloudflare builds from `main` with root directory `server` and the deploy command `npx wrangler deploy`.
+
+To test: `cd server && npm install && npm test`.
