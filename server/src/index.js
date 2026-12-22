@@ -22,10 +22,10 @@ async function finances(env) {
 }
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env) {
     const { pathname } = new URL(request.url);
     try {
-      const { email, person } = await identify(env, ctx);
+      const { email, person } = await identify(request, env);
       if (!email) return json({ error: "signed-out" }, 401);
       if (!person) return json({ error: "not-invited", email }, 403);
       if (request.method !== "GET" || pathname !== "/farm/api/home") return json({ error: "not-found" }, 404);

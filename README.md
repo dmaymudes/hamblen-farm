@@ -19,7 +19,7 @@ This repository is public. Keep names, financial details and other private infor
 
 A version of the site that runs as a Cloudflare Worker, so nobody has to pick files. It is separate from `docs/` and does not affect the live site.
 
-- Cloudflare Access handles signing in, with Google or an emailed code. The Worker refuses any data request that did not come through Access.
+- Cloudflare Access handles signing in, with Google or an emailed code. The Worker checks the signed token Access adds to each request and refuses any data request without a valid one.
 - The Worker reads the finance sheet as a Google service account. Its key is the Cloudflare secret `GOOGLE_SERVICE_ACCOUNT` (the whole JSON file) and must never be in this repository.
 - The People tab of that sheet decides who sees what: Role is Treasurer, Owner or Family, and "Google account" (or "Email") holds the address the person signs in with. All of this is decided in `server/src/access.js`.
 - Every push to `main` deploys: Cloudflare runs `npx wrangler deploy`, which reads `wrangler.jsonc`. That file sits at the top of the repository on purpose: without it, Cloudflare publishes `docs/` instead of the server. Builds for other branches are turned off.

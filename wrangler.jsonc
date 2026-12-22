@@ -6,6 +6,11 @@
   "preview_urls": false,
   "observability": { "enabled": true },
   "assets": { "directory": "./server/public", "run_worker_first": ["/farm/api/*"] },
-  // Public identifier only. The key that opens the sheet is the secret GOOGLE_SERVICE_ACCOUNT, set in the Cloudflare dashboard.
-  "vars": { "FINANCE_SHEET_ID": "11hKBJBIpeODkKxZZFbAkjgzZPJr5Z4wHu0sQcj-BydU" }
+  // Public identifiers only. The key that opens the sheet is the secret GOOGLE_SERVICE_ACCOUNT, set in the Cloudflare dashboard.
+  "vars": {
+    "FINANCE_SHEET_ID": "11hKBJBIpeODkKxZZFbAkjgzZPJr5Z4wHu0sQcj-BydU",
+    "ACCESS_TEAM": "https://quiet-grass-028f.cloudflareaccess.com",
+    // The Access application's audience tag. It changes if that application is deleted and made again.
+    "ACCESS_AUD": "04769fdbcc4f43762715692651dffd7f7d0f2594ae79fa01b0caa362ec0b97b9"
+  }
 }

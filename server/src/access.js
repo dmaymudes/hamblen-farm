@@ -1,5 +1,6 @@
 // The one place that decides who someone is and what they may see.
 import { readRanges } from "./google.js";
+import { signedInEmail } from "./token.js";
 
 const ROLES = { treasurer: "owner", owner: "owner", family: "family" };
 const clean = value => String(value ?? "").trim().toLowerCase();
@@ -20,10 +21,10 @@ export function findPerson(rows, email) {
   return known ? { name: String(row[name] ?? ""), role: known } : null;
 }
 
-/** Cloudflare Access has already checked the sign-in; ctx.access is missing if it did not. */
-export async function identify(env, ctx) {
-  const identity = ctx.access && await ctx.access.getIdentity();
-  if (!identity?.email) return { email: null, person: null };
+/** Returns who sent this request. Without a valid Cloudflare Access sign-in, email is null. */
+export async function identify(request, env) {
+  const email = await signedInEmail(request, env);
+  if (!email) return { email: null, person: null };
   const [people] = await readRanges(env, env.FINANCE_SHEET_ID, ["People!A1:Z"]);
-  return { email: identity.email, person: findPerson(people, identity.email) };
+  return { email, person: findPerson(people, email) };
 }
