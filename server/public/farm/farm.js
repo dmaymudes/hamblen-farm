@@ -112,6 +112,20 @@ function billSection(choices) {
   });
   return el("details", { id: "add-bill" }, el("summary", { textContent: "Add a bill" }), form);
 }
+/** The photos load by themselves, so a problem with them never holds up the rest of the page. */
+function photosSection() {
+  const section = el("section", { hidden: true }, el("h2", { textContent: "Photos" }));
+  const show = content => { section.append(content); section.hidden = false; };
+  fetch("api/photos", { redirect: "manual" }).then(async response => {
+    const photos = await response.json();
+    if (!response.ok) throw new Error(photos.code || response.status);
+    if (photos.length) show(el("div", { className: "photos" }, ...photos.map(p => {
+      const address = "api/photos/" + p.id;
+      return el("figure", {}, el("a", { href: address + "/large" }, el("img", { src: address + "/small", alt: p.caption, loading: "lazy" })), el("figcaption", { className: "mut", textContent: p.caption }));
+    })));
+  }).catch(e => show(el("p", { textContent: "The photos could not load. Try again in a few minutes. If it keeps happening, pass on this code: " + e.message + "." })));
+  return section;
+}
 async function start() {
   let response;
   try { response = await fetch("api/home", { redirect: "manual" }); }
@@ -131,7 +145,8 @@ async function start() {
     content.push(spendingSection(data.spending), barnSection(data.spending.barns));
   }
   else content.push(countdown());
-  content.push(el("p", { className: "mut", textContent: "The calendar, notes, to-dos and photos are still being built." }));
+  content.push(photosSection());
+  content.push(el("p", { className: "mut", textContent: "The calendar, notes and to-dos are still being built." }));
   page.replaceChildren(...content);
 }
 start();

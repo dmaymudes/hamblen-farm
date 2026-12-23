@@ -1,7 +1,7 @@
-// Reads Google Sheets as the service account whose JSON key is in the GOOGLE_SERVICE_ACCOUNT secret.
+// Signs in to Google, and reads Google Sheets, as the service account whose JSON key is in the GOOGLE_SERVICE_ACCOUNT secret.
 import { Problem } from "./problem.js";
 
-const SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+const SCOPE = "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly"; // Drive is for the photos
 const CACHE_MS = 30_000; // Google allows one account 60 reads a minute, and the whole family shares this one
 
 let token = null; // { value, expires, account }
@@ -10,7 +10,7 @@ const cache = new Map();
 const base64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const encodeJson = value => base64url(new TextEncoder().encode(JSON.stringify(value)));
 
-async function accessToken(env) {
+export async function accessToken(env) {
   if (!env.GOOGLE_SERVICE_ACCOUNT) throw new Problem("google-key-missing");
   let account;
   try { account = JSON.parse(env.GOOGLE_SERVICE_ACCOUNT); } catch (e) { throw new Problem("google-key-not-json"); }

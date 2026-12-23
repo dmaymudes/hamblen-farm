@@ -5,6 +5,7 @@ import worker from "../src/index.js";
 import { findPerson } from "../src/access.js";
 import { allowedEmails, syncSignInList } from "../src/sync.js";
 import { forgetEverything } from "../src/google.js";
+import { forgetPhotos } from "../src/photos.js";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const access = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -15,6 +16,7 @@ const env = {
   ACCESS_AUD: "older, farm",
   ASSETS: { fetch: async () => new Response("page") },
   FINANCE_SHEET_ID: "SHEET",
+  PHOTOS_FOLDER_ID: "FOLDER",
   GOOGLE_SERVICE_ACCOUNT: JSON.stringify({ client_email: "robot@example.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) })
 };
 const RECENT = new Date(Date.now() - 5 * 86400000).toLocaleDateString("en-US");
@@ -41,9 +43,17 @@ function accessToken(claims, { key = access.privateKey, alg = "RS256", kid = "k1
   const body = part({ alg, kid }) + "." + part({ iss: TEAM, aud: ["farm"], nbf: now - 5, exp: now + 600, ...claims });
   return body + "." + createSign("RSA-SHA256").update(body).sign(key, "base64url");
 }
-let requested, sheetStatus, appended;
+const DRIVE_FILES = [
+  { id: "ph-1", name: "The barn.v2.jpg", thumbnailLink: "https://pictures.example.com/one=s220" },
+  { id: "ph-2", name: "IMG_1.HEIC", description: "Porch ", thumbnailLink: "https://pictures.example.com/two=s220" },
+  { id: "ph-3", name: "Still uploading.jpg" }
+];
+let requested, sheetStatus, appended, pictures, drive;
 beforeEach(() => {
   forgetEverything();
+  forgetPhotos();
+  pictures = [];
+  drive = () => Response.json({ files: DRIVE_FILES });
   requested = [];
   appended = [];
   sheetStatus = 200;
@@ -55,6 +65,14 @@ beforeEach(() => {
     }
     if (url === TEAM + "/cdn-cgi/access/certs") return Response.json({ keys: [{ ...access.publicKey.export({ format: "jwk" }), kid: "k1" }] });
     assert.equal(options.headers.Authorization, "Bearer tok");
+    if (url.startsWith("https://www.googleapis.com/drive/v3/files?")) {
+      assert.ok(new URL(url).searchParams.get("q").startsWith("'FOLDER' in parents and "));
+      return drive();
+    }
+    if (url.startsWith("https://pictures.example.com/")) {
+      pictures.push(url);
+      return new Response("picture", { headers: { "Content-Type": "image/jpeg", "Set-Cookie": "x=y" } });
+    }
     if (options.method === "POST") {
       assert.equal(url, "https://sheets.googleapis.com/v4/spreadsheets/SHEET/values/Transactions!A1%3AZ:append?valueInputOption=RAW");
       if (sheetStatus === 200) appended.push(...JSON.parse(options.body).values);
@@ -203,6 +221,41 @@ test("family, strangers and other sites can't add bills", async () => {
 });
 test("the form offers the sheet's categories and this year's owners", async () => {
   assert.deepEqual((await visit("olive@example.com")).body.billChoices, { categories: ["Paint", "Barns"], paidBy: ["LLC account", "Olive"] });
+});
+async function photo(path, headers) {
+  const response = await worker.fetch(new Request("https://x.test/farm/api/photos/" + path, { headers }), env);
+  return { status: response.status, text: await response.text(), headers: response.headers };
+}
+const as = email => ({ "Cf-Access-Jwt-Assertion": accessToken({ email }) });
+test("family sees the photos with captions, and no links into Drive", async () => {
+  const { status, body } = await visit("fern@example.com", "/farm/api/photos");
+  assert.equal(status, 200);
+  assert.deepEqual(body, [{ id: "ph-1", caption: "The barn.v2" }, { id: "ph-2", caption: "Porch" }]);
+});
+test("a photo is Google's resized copy, kept only by the visitor's own browser", async () => {
+  const { status, text, headers } = await photo("ph-1/small", as("fern@example.com"));
+  assert.deepEqual([status, text, headers.get("content-type")], [200, "picture", "image/jpeg"]);
+  assert.match(headers.get("cache-control"), /^private/);
+  assert.equal(headers.get("set-cookie"), null);
+  await photo("ph-2/large", as("fern@example.com"));
+  assert.deepEqual(pictures, ["https://pictures.example.com/one=s900", "https://pictures.example.com/two=s1800"]);
+});
+test("nobody opens a photo without being signed in and on the People tab", async () => {
+  assert.equal((await photo("ph-1/small", {})).status, 401);
+  assert.equal((await photo("ph-1/small", { "Cf-Access-Jwt-Assertion": "a.b.c" })).status, 401);
+  assert.equal((await photo("ph-1/small", as("stranger@example.com"))).status, 403);
+  assert.equal((await send({}, "/farm/api/photos")).status, 401);
+  assert.equal((await visit("stranger@example.com", "/farm/api/photos")).status, 403);
+  assert.deepEqual(pictures, []);
+});
+test("only photos in the folder can be opened, in the two sizes", async () => {
+  for (const path of ["SHEET/small", "ph-3/small", "ph-1/huge", "ph-1/constructor", "ph-1", "ph-1/small/x"]) assert.equal((await photo(path, as("tess@example.com"))).status, 404, path);
+  assert.deepEqual(pictures, []);
+});
+test("a Drive failure has its own code and leaves the rest of the page alone", async () => {
+  drive = () => Response.json({ error: { details: [{ reason: "SERVICE_DISABLED" }] } }, { status: 403 });
+  assert.deepEqual((await visit("fern@example.com", "/farm/api/photos")).body, { error: "server", code: "drive-service-off" });
+  assert.equal((await visit("fern@example.com")).status, 200);
 });
 test("a Google failure shows only a short code", async () => {
   sheetStatus = 403;

@@ -10,6 +10,7 @@
   // Public identifiers only. GOOGLE_SERVICE_ACCOUNT and ACCESS_API_TOKEN are secrets, set in the Cloudflare dashboard.
   "vars": {
     "FINANCE_SHEET_ID": "11hKBJBIpeODkKxZZFbAkjgzZPJr5Z4wHu0sQcj-BydU",
+    "PHOTOS_FOLDER_ID": "17CRt0Bxp0MiSPHmZiZnEtkGeq-Y4PHt_",
     "ACCESS_TEAM": "https://quiet-grass-028f.cloudflareaccess.com",
     "ACCESS_ACCOUNT": "df9912445b82576659f9afe30e389414",
     "ACCESS_POLICY": "Owner emails",

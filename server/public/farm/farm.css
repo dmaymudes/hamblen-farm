@@ -24,6 +24,11 @@ header a:hover { background: #0f2f44; }
 @media (max-width: 560px) { #page .amounts td { font-size: 15px; } #page .amounts th:not(:last-child), #page .amounts td:not(:last-child) { padding-right: 8px; } #page .amounts :last-child { padding-right: 0; } }
 #page .strong td { font-weight: 600; }
 #page .note { max-width: none; margin-bottom: 8px; padding: 10px 14px; background: #fdf4d3; border-radius: 6px; }
+#page .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+#page figure { margin: 0; }
+#page .photos a, #page .photos img { display: block; }
+#page .photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #e8eef0; border-radius: 6px; }
+#page figcaption { margin-top: 6px; }
 #add-bill { width: 100%; border: 1px solid #d5dde1; border-radius: 6px; }
 #add-bill summary { min-height: 48px; padding: 12px 16px; color: #17425e; font-weight: 600; cursor: pointer; }
 #add-bill form { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 24px; padding: 8px 16px 16px; }

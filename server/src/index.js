@@ -1,6 +1,7 @@
 import { identify } from "./access.js";
 import { addBill, billChoices, checkBill } from "./bills.js";
 import { readRanges } from "./google.js";
+import { listPhotos, readPhoto } from "./photos.js";
 import { Problem } from "./problem.js";
 import { syncSignInList } from "./sync.js";
 
@@ -93,6 +94,9 @@ export default {
       if (!email) return json({ error: "signed-out" }, 401);
       if (!person) return json({ error: "not-invited", email }, 403);
       if (request.method === "POST" && pathname === "/farm/api/bills" && person.role === "owner") return await saveBill(request, env, person);
+      if (request.method === "GET" && pathname === "/farm/api/photos") return json(await listPhotos(env));
+      const [, photo, size] = pathname.match(/^\/farm\/api\/photos\/([\w-]+)\/(\w+)$/) || [];
+      if (request.method === "GET" && photo) return await readPhoto(env, photo, size) || json({ error: "not-found" }, 404);
       if (request.method !== "GET" || pathname !== "/farm/api/home") return json({ error: "not-found" }, 404);
       const home = { name: person.name, role: person.role };
       if (person.role === "owner") Object.assign(home, await finances(env, person.title));
