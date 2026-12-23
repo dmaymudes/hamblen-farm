@@ -112,6 +112,10 @@ function billSection(choices) {
   });
   return el("details", { id: "add-bill" }, el("summary", { textContent: "Add a bill" }), form);
 }
+function photosSection(photos) {
+  return el("section", {}, el("h2", { textContent: "Photos" }), el("div", { className: "photos" }, ...photos.map(p =>
+    el("figure", {}, el("a", { href: p.large }, el("img", { src: p.small, alt: p.alt, loading: "lazy" })), el("figcaption", { className: "mut", textContent: p.caption })))));
+}
 async function start() {
   let response;
   try { response = await fetch("api/home", { redirect: "manual" }); }
@@ -131,7 +135,8 @@ async function start() {
     content.push(spendingSection(data.spending), barnSection(data.spending.barns));
   }
   else content.push(countdown());
-  content.push(el("p", { className: "mut", textContent: "The calendar, notes, to-dos and photos are still being built." }));
+  if (data.photos?.length) content.push(photosSection(data.photos));
+  content.push(el("p", { className: "mut", textContent: "The calendar, notes and to-dos are still being built." }));
   page.replaceChildren(...content);
 }
 start();
