@@ -20,7 +20,7 @@ function table(rows, wanted) {
 const EXTRA_COLUMNS = ["Year", "Barns", "Total spending", "Other income", "Net cost", "Spending without barns"];
 const SPENDING_YEARS = 3;
 
-/** Recent years of spending by category. The barns are a project of their own, so they are kept apart. */
+/** Spending by category, for recent years and for every year. The barns are a project of their own, so they are kept apart. */
 function spending(rows) {
   const categories = (rows[0] || []).filter(h => h && !EXTRA_COLUMNS.includes(h));
   const all = table(rows, ["Year", ...categories, "Barns", "Spending without barns"]);
@@ -28,11 +28,14 @@ function spending(rows) {
   const years = all.filter(y => /^\d{4}$/.test(y.Year) && !(isBlank(y.Barns) && isBlank(y["Spending without barns"])))
     .sort((a, b) => b.Year - a.Year);
   const recent = years.slice(0, SPENDING_YEARS);
+  const total = all.find(y => y.Year === "All years");
+  const used = categories.filter(c => !years.every(y => isBlank(y[c])));
   return {
     years: recent.map(y => y.Year),
     rows: categories.map(c => [c, ...recent.map(y => y[c])]).filter(r => !r.slice(1).every(isBlank)),
     total: recent.map(y => y["Spending without barns"]),
-    barns: { years: years.filter(y => !isBlank(y.Barns)).map(y => [y.Year, y.Barns]), total: all.find(y => y.Year === "All years")?.Barns ?? "" }
+    history: { columns: used, rows: [...years, ...(total ? [total] : [])].map(y => [y.Year, y["Spending without barns"], ...used.map(c => y[c])]) },
+    barns: { years: years.filter(y => !isBlank(y.Barns)).map(y => [y.Year, y.Barns]), total: total?.Barns ?? "" }
   };
 }
 

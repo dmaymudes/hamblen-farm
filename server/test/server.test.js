@@ -98,11 +98,15 @@ test("owner sees dues and the latest balance, and only the expected columns", as
   assert.ok(!JSON.stringify(body).includes("hidden"));
   assert.equal(headers.get("cache-control"), "no-store");
 });
-test("owners see recent spending by category, with the barns kept apart", async () => {
+test("owners see recent and older spending by category, with the barns kept apart", async () => {
   assert.deepEqual((await visit("olive@example.com")).body.spending, {
     years: ["2026", "2025", "2024"],
     rows: [["Paint", "$4", "$2", "$1"], ["Rope", "-", "$3", "-"]],
     total: ["$4", "$5", "$1"],
+    history: {
+      columns: ["Paint", "Oil", "Rope"],
+      rows: [["2026", "$4", "$4", "-", "-"], ["2025", "$5", "$2", "-", "$3"], ["2024", "$1", "$1", "-", "-"], ["2023", "$10", "$9", "$1", "-"], ["All years", "$20", "$16", "$1", "$3"]]
+    },
     barns: { years: [["2026", "$6"], ["2024", "$7"]], total: "$13" }
   });
 });

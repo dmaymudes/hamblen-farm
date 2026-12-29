@@ -47,8 +47,17 @@ function spendingSection(spending) {
   const section = el("section", {}, el("h2", { textContent: "Where the money went" }));
   if (!spending.years.length) section.append(el("p", { textContent: "No spending has been recorded yet." }));
   else section.append(el("p", { className: "mut", textContent: "Bills recorded so far. Barn work is listed separately below." }),
-    amounts(["Category", ...spending.years], [...spending.rows, ["Total", ...spending.total]], ["Total"]));
+    amounts(["Category", ...spending.years], [...spending.rows, ["Total", ...spending.total]], ["Total"]), historyDetails(spending.history));
   return section;
+}
+function historyDetails(history) {
+  const years = history.rows.map(r => r[0]).filter(y => y !== "All years");
+  const table = amounts(["Year", "Total", ...history.columns], history.rows, ["All years"]);
+  table.classList.add("history");
+  table.tabIndex = 0; // lets a keyboard scroll it sideways
+  table.setAttribute("role", "region");
+  table.setAttribute("aria-label", "Spending in every year");
+  return el("details", { className: "more" }, el("summary", { textContent: "Every year since " + years.at(-1) }), table);
 }
 function budgetSection(budget) {
   const section = el("section", {}, el("h2", { textContent: "Budget for " + budget.year }));
