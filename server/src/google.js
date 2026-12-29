@@ -76,6 +76,17 @@ export async function appendRow(env, sheetId, range, row) {
   cache.clear();
 }
 
+/** Overwrites single cells. RAW for the same reason as above. */
+export async function writeCells(env, sheetId, data) {
+  const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchUpdate`, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + await accessToken(env), "Content-Type": "application/json" },
+    body: JSON.stringify({ valueInputOption: "RAW", data })
+  });
+  if (!response.ok) await refuse(response, "sheet-not-editable");
+  cache.clear();
+}
+
 export function forgetEverything() { // for tests
   token = null;
   cache.clear();

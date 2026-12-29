@@ -121,6 +121,116 @@ function billSection(choices) {
   });
   return el("details", { id: "add-bill" }, el("summary", { textContent: "Add a bill" }), form);
 }
+/** To-dos and notes, for everyone who is signed in. They load by themselves, like the photos. */
+function listsSection() {
+  const todos = el("section", { className: "list" }), notes = el("section", { className: "list" });
+  const both = el("div", { className: "lists" }, todos, notes);
+  const RECENT_NOTES = 5;
+  let busy = false, showDone = false, showOlder = false;
+
+  const statusLine = () => { const p = el("p", { className: "status" }); p.setAttribute("role", "status"); return p; };
+  const status = { todo: statusLine(), note: statusLine() };
+  const say = (kind, text, bad) => { status[kind].textContent = text; status[kind].classList.toggle("bad", !!bad); };
+
+  /** Sends one change and shows the lists as they are afterwards. Returns whether it was saved. */
+  async function send(change) {
+    if (busy) return false;
+    busy = true;
+    say("todo", ""); say("note", "");
+    say(change.kind, "Saving…");
+    let saved = false;
+    try {
+      const response = await fetch("api/lists", { method: "POST", redirect: "manual", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) });
+      const answer = response.type === "opaqueredirect" ? {} : await response.json().catch(() => ({}));
+      if (answer.todos) show(answer);
+      saved = response.ok && !!answer.todos;
+      if (saved) say(change.kind, { add: "Added.", done: "Marked as done.", reopen: "Back on the list.", remove: "Removed." }[change.action]);
+      else if (answer.problem) say(change.kind, answer.problem, true);
+      else if (response.type === "opaqueredirect" || response.status === 401) say(change.kind, "Your sign-in ran out, so this was not saved. Copy anything you typed, then reload the page.", true);
+      else say(change.kind, "This may not have been saved. Reload the page to check. If it keeps happening, pass on this code: " + (answer.code || response.status) + ".", true);
+    } catch (e) { say(change.kind, "Couldn’t reach the site, so this may not have been saved. Check your connection, then reload the page.", true); }
+    busy = false;
+    return saved;
+  }
+
+  /** The first press asks, the second one removes. */
+  function removeButton(kind, item) {
+    const button = el("button", { type: "button", className: "quiet", textContent: "Remove" });
+    button.setAttribute("aria-label", "Remove: " + item.text.slice(0, 80));
+    let asked = false;
+    button.addEventListener("click", () => {
+      if (asked) return send({ kind, action: "remove", row: item.row, text: item.text });
+      asked = true;
+      button.textContent = "Yes, remove it";
+      button.setAttribute("aria-label", "Yes, remove: " + item.text.slice(0, 80));
+    });
+    button.addEventListener("blur", () => { asked = false; button.textContent = "Remove"; button.setAttribute("aria-label", "Remove: " + item.text.slice(0, 80)); });
+    return button;
+  }
+  const signed = (by, on) => [by, on].filter(Boolean).join(", ");
+  function todoItem(t) {
+    const box = el("input", { type: "checkbox", checked: t.done });
+    box.addEventListener("change", async () => {
+      const wanted = box.checked;
+      if (!await send({ kind: "todo", action: wanted ? "done" : "reopen", row: t.row, text: t.text })) box.checked = !wanted;
+    });
+    const detail = t.done ? "Done" + (t.doneBy ? " by " + t.doneBy : "") + (t.doneOn ? ", " + t.doneOn : "") : signed(t.by && "Added by " + t.by, t.on);
+    return el("li", {}, el("label", {}, box, el("span", {}, t.text, el("small", { textContent: detail }))), ...(t.removable ? [removeButton("todo", t)] : []));
+  }
+  const noteItem = n => el("li", {}, el("div", {}, el("p", { className: "text", textContent: n.text }), el("small", { textContent: signed(n.by, n.on) })), ...(n.removable ? [removeButton("note", n)] : []));
+  function more(title, open, remember, items) {
+    const node = el("details", { className: "more", open }, el("summary", { textContent: title }), el("ul", {}, ...items));
+    node.addEventListener("toggle", () => remember(node.open));
+    return node;
+  }
+
+  function addForm(kind, button, ...inputs) {
+    const form = el("form", {}, ...inputs, el("button", { type: "submit", textContent: button }));
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (await send({ kind, action: "add", ...Object.fromEntries(new FormData(form)) })) form.reset();
+    });
+    return form;
+  }
+  const who = el("select", { name: "for" });
+  const todoForm = addForm("todo", "Add to-do",
+    el("label", { className: "wide" }, el("span", { textContent: "What needs doing" }), el("input", { name: "text", required: true, maxLength: 300, autocomplete: "off" })),
+    el("label", {}, el("span", { textContent: "Who it’s for" }), who));
+  const noteForm = addForm("note", "Add note",
+    el("label", { className: "wide" }, el("span", { textContent: "What’s happening at the farm" }), el("textarea", { name: "text", required: true, maxLength: 2000, rows: 3 })));
+  const openList = el("div"), noteList = el("div");
+
+  function show(data) {
+    const chosen = who.value;
+    who.replaceChildren(...["", ...data.people].map(name => el("option", { value: name, textContent: name || "Anyone" })));
+    who.value = data.people.includes(chosen) ? chosen : "";
+
+    const open = data.todos.filter(t => !t.done), done = data.todos.filter(t => t.done).reverse();
+    const names = [...new Set(open.map(t => t.for))].sort((a, b) => (a !== "") - (b !== "") || a.localeCompare(b)); // "anyone" comes first
+    openList.replaceChildren(...names.flatMap(name => [el("h3", { textContent: name ? "For " + name : "For anyone" }), el("ul", {}, ...open.filter(t => t.for === name).map(todoItem))]));
+    if (!open.length) openList.append(el("p", { textContent: "Nothing to do right now." }));
+    if (done.length) openList.append(more("Done (" + done.length + ")", showDone, value => { showDone = value; }, done.map(todoItem)));
+
+    noteList.replaceChildren(data.notes.length ? el("ul", {}, ...data.notes.slice(0, RECENT_NOTES).map(noteItem)) : el("p", { textContent: "No notes yet." }));
+    const older = data.notes.slice(RECENT_NOTES);
+    if (older.length) noteList.append(more("Older notes (" + older.length + ")", showOlder, value => { showOlder = value; }, older.map(noteItem)));
+  }
+
+  todos.append(el("h2", { textContent: "To-dos" }), el("p", { className: "mut", textContent: "Loading…" }));
+  notes.append(el("h2", { textContent: "Notes" }));
+  fetch("api/lists", { redirect: "manual" }).then(async response => {
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.code || response.status);
+    show(data);
+    todos.replaceChildren(todos.firstChild, openList, todoForm, status.todo);
+    notes.append(el("p", { className: "mut", textContent: "Everyone who can sign in sees the to-dos and notes." }), noteForm, status.note, noteList);
+  }).catch(e => {
+    notes.remove();
+    todos.replaceChildren(el("h2", { textContent: "To-dos and notes" }), el("p", { textContent: "These could not load. Try again in a few minutes. If it keeps happening, pass on this code: " + e.message + "." }));
+  });
+  return both;
+}
+let lists = null; // kept when the page is drawn again after a bill is saved, so a half-written note isn't lost
 /** The photos load by themselves, so a problem with them never holds up the rest of the page. */
 function photosSection() {
   const section = el("section", { hidden: true }, el("h2", { textContent: "Photos" }));
@@ -149,13 +259,13 @@ async function start() {
   document.getElementById("who").textContent = data.name;
   const content = [el("h1", { textContent: "Welcome, " + data.name })];
   if (data.role === "owner") {
-    content.push(el("div", { className: "pair" }, countdown(), balanceSection(data.balance)), billSection(data.billChoices), duesSection(data.dues));
+    content.push(el("div", { className: "pair" }, countdown(), balanceSection(data.balance)), billSection(data.billChoices), lists ??= listsSection(), duesSection(data.dues));
     if (data.budget) content.push(budgetSection(data.budget));
     content.push(spendingSection(data.spending), barnSection(data.spending.barns));
   }
-  else content.push(countdown());
+  else content.push(countdown(), lists ??= listsSection());
   content.push(photosSection());
-  content.push(el("p", { className: "mut", textContent: "The calendar, notes and to-dos are still being built." }));
+  content.push(el("p", { className: "mut", textContent: "The calendar is still being built." }));
   page.replaceChildren(...content);
 }
 start();

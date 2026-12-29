@@ -46,4 +46,25 @@ header a:hover { background: #0f2f44; }
 #add-bill .status { grid-column: 1 / -1; min-height: 24px; max-width: none; color: #1d5c3a; }
 #add-bill .bad { color: #a01f3e; }
 #add-bill :focus-visible { outline: 3px solid #f0c648; outline-offset: 2px; }
+#page .lists { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 24px 40px; align-items: start; }
+#page .list { min-width: 0; }
+#page .list h3 { margin: 12px 0 0; font-size: 14px; color: #51626d; }
+#page .list ul { margin: 0; padding: 0; list-style: none; }
+#page .list li { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #d5dde1; }
+#page .list li > :first-child { flex: 1; min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
+#page .list li label { display: flex; gap: 12px; cursor: pointer; }
+#page .list li input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: #17425e; }
+#page .list .text { white-space: pre-wrap; }
+#page .list small { display: block; color: #51626d; font-size: 13px; }
+#page .list form { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; margin-top: 16px; }
+#page .list form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 14px; }
+#page .list .wide { grid-column: 1 / -1; }
+#page .list form input, #page .list select, #page .list textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid #7b8b95; border-radius: 6px; background: #fff; color: inherit; font: 16px/1.4 'Public Sans', system-ui, sans-serif; resize: vertical; }
+#page .list form button { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 6px; background: #17425e; color: #fff; font: 600 16px 'Public Sans', system-ui, sans-serif; cursor: pointer; }
+#page .list .wide + button { justify-self: start; }
+#page .list form button:hover { background: #0f2f44; }
+#page .list .quiet { flex: none; min-height: 44px; padding: 8px 0 8px 8px; border: 0; background: none; color: #51626d; font: 14px 'Public Sans', system-ui, sans-serif; text-decoration: underline; cursor: pointer; }
+#page .list .status { min-height: 24px; margin-top: 6px; color: #1d5c3a; font-size: 14px; }
+#page .list .bad { color: #a01f3e; }
+#page .list :focus-visible { outline: 3px solid #f0c648; outline-offset: 2px; }
 a:focus-visible { outline: 3px solid #f0c648; outline-offset: 2px; }

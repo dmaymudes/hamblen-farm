@@ -16,6 +16,7 @@ const env = {
   ACCESS_AUD: "older, farm",
   ASSETS: { fetch: async () => new Response("page") },
   FINANCE_SHEET_ID: "SHEET",
+  NOTES_SHEET_ID: "NOTES",
   PHOTOS_FOLDER_ID: "FOLDER",
   GOOGLE_SERVICE_ACCOUNT: JSON.stringify({ client_email: "robot@example.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) })
 };
@@ -48,13 +49,18 @@ const DRIVE_FILES = [
   { id: "ph-2", name: "IMG_1.HEIC", description: "Porch ", thumbnailLink: "https://pictures.example.com/two=s220" },
   { id: "ph-3", name: "Still uploading.jpg" }
 ];
-let requested, sheetStatus, appended, pictures, drive;
+let requested, notebook, sheetStatus, appended, pictures, drive;
 beforeEach(() => {
   forgetEverything();
   forgetPhotos();
   pictures = [];
   drive = () => Response.json({ files: DRIVE_FILES });
   requested = [];
+  notebook = {
+    "'To-dos'!A1:Z": [["To-do", "My own column", "For", "Added by", "Added on", "Done by", "Done on", "Removed by"],
+      ["Fix gate", "private", "Olive", "Fern", "Jan 2, 2027"], [], ["Buy rope", "", "", "Olive", "Jan 3, 2027", "Tess", "Jan 4, 2027"], ["Old", "", "", "Fern", "", "", "", "Tess"], ["By hand"]],
+    "'Notes'!A1:Z": [["Note", "Written by", "Written on", "Removed by"], ["First", "Olive", "Jan 1, 2027"], ["Second\nline", "Fern", "Jan 2, 2027"]]
+  };
   appended = [];
   sheetStatus = 200;
   globalThis.fetch = async (url, options) => {
@@ -73,6 +79,7 @@ beforeEach(() => {
       pictures.push(url);
       return new Response("picture", { headers: { "Content-Type": "image/jpeg", "Set-Cookie": "x=y" } });
     }
+    if (url.startsWith("https://sheets.googleapis.com/v4/spreadsheets/NOTES/")) return notes(url, options);
     if (options.method === "POST") {
       assert.equal(url, "https://sheets.googleapis.com/v4/spreadsheets/SHEET/values/Transactions!A1%3AZ:append?valueInputOption=RAW");
       if (sheetStatus === 200) appended.push(...JSON.parse(options.body).values);
@@ -83,6 +90,23 @@ beforeEach(() => {
     return Response.json({ valueRanges: ranges.map(r => ({ values: TABS[r] })) }, { status: sheetStatus });
   };
 });
+/** A small stand-in for the notes sheet that keeps what is written to it. */
+function notes(url, options) {
+  if (sheetStatus !== 200) return Response.json({}, { status: sheetStatus });
+  const { pathname, searchParams } = new URL(url), body = options.body && JSON.parse(options.body);
+  if (pathname.endsWith(":batchUpdate")) {
+    assert.equal(body.valueInputOption, "RAW");
+    for (const { range, values } of body.data) {
+      const [, tab, column, row] = /^('.+'!)([A-Z])(\d+)$/.exec(range);
+      notebook[tab + "A1:Z"][row - 1][column.charCodeAt(0) - 65] = values[0][0];
+    }
+  } else if (pathname.endsWith(":append")) {
+    assert.equal(searchParams.get("valueInputOption"), "RAW");
+    notebook[decodeURIComponent(pathname.split("/").at(-1)).replace(":append", "")].push(...body.values);
+  }
+  else return Response.json({ valueRanges: searchParams.getAll("ranges").map(r => ({ values: notebook[r] })) });
+  return Response.json({});
+}
 async function send(headers, path = "/farm/api/home", method = "GET") {
   const response = await worker.fetch(new Request("https://x.test" + path, { method, headers }), env);
   return { status: response.status, body: await response.json(), headers: response.headers };
@@ -287,6 +311,69 @@ test("an old balance is left out", async () => {
   const tab = TABS["'Bank balance'!A1:Z"], saved = tab.splice(1, 1);
   try { assert.equal((await visit("tess@example.com")).body.balance, null); }
   finally { tab.splice(1, 0, ...saved); }
+});
+
+const LISTS = "/farm/api/lists";
+async function change(email, body, headers = {}) {
+  const response = await worker.fetch(new Request("https://x.test" + LISTS, {
+    method: "POST", headers: { ...as(email), Origin: "https://x.test", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body)
+  }), env);
+  return { status: response.status, body: await response.json() };
+}
+const FERN = "fern@example.com", OLIVE = "olive@example.com";
+test("family sees the to-dos and notes, without removed rows or extra columns, and no money tab is read", async () => {
+  const { status, body } = await visit(FERN, LISTS);
+  assert.equal(status, 200);
+  assert.deepEqual(body.todos.map(t => [t.row, t.text, t.for, t.done, t.removable]), [[2, "Fix gate", "Olive", false, true], [4, "Buy rope", "", true, false], [6, "By hand", "", false, false]]);
+  assert.deepEqual(body.notes.map(n => [n.row, n.text, n.by, n.removable]), [[3, "Second\nline", "Fern", true], [2, "First", "Olive", false]]);
+  assert.deepEqual(body.people, ["Tess", "Olive", "Nobody"]);
+  assert.ok(!JSON.stringify(body).includes("private"));
+  assert.deepEqual(requested, ["People!A1:Z"]);
+});
+test("anyone signed in adds to-dos and notes, under their own name", async () => {
+  const todo = await change(FERN, { kind: "todo", action: "add", text: "  =1+1 \n x ", for: "Olive", by: "Tess" });
+  assert.deepEqual([todo.status, todo.body.todos.at(-1).text, todo.body.todos.at(-1).by], [200, "=1+1 x", "Fern"]);
+  const row = notebook["'To-dos'!A1:Z"].at(-1);
+  assert.deepEqual(row.with(4, 0), ["=1+1 x", null, "Olive", "Fern", 0, null, null, null]);
+  assert.ok(Number.isInteger(row[4]) && Math.abs(row[4] - 25569 - Date.now() / 86400000) < 2);
+  assert.equal((await change(OLIVE, { kind: "note", action: "add", text: "a\r\n\r\nb " })).body.notes[0].text, "a\n\nb");
+});
+test("anyone checks a to-do off and puts it back, and the first person keeps the credit", async () => {
+  const gate = { kind: "todo", row: 2, text: "Fix gate" };
+  assert.equal((await change(FERN, { ...gate, action: "done" })).body.todos[0].doneBy, "Fern");
+  assert.equal((await change(OLIVE, { ...gate, action: "done" })).body.todos[0].doneBy, "Fern");
+  assert.equal((await change(OLIVE, { ...gate, action: "reopen" })).body.todos[0].done, false);
+  assert.equal(notebook["'To-dos'!A1:Z"][1][1], "private");
+});
+test("owners remove anything, and others only what they wrote", async () => {
+  assert.equal((await change(FERN, { kind: "note", action: "remove", row: 2, text: "First" })).status, 403);
+  assert.equal(notebook["'Notes'!A1:Z"][1][3], undefined);
+  assert.deepEqual((await change(FERN, { kind: "note", action: "remove", row: 3, text: "Second\nline" })).body.notes.map(n => n.text), ["First"]);
+  assert.deepEqual((await change(OLIVE, { kind: "todo", action: "remove", row: 2, text: "Fix gate" })).body.todos.map(t => t.text), ["Buy rope", "By hand"]);
+  assert.equal(notebook["'To-dos'!A1:Z"][1][7], "Olive", "the row itself is kept");
+});
+test("a row that moved or changed is left alone, and the current list comes back", async () => {
+  const before = JSON.stringify(notebook);
+  for (const [row, text] of [[4, "Fix gate"], [2, "Fix gates"], [5, "Old"], ["2", "Fix gate"], [1, "To-do"]]) {
+    const { status, body } = await change(OLIVE, { kind: "todo", action: "remove", row, text });
+    assert.equal(status, 409);
+    assert.ok(body.problem && body.todos.length === 3);
+  }
+  assert.equal(JSON.stringify(notebook), before);
+});
+test("odd entries, strangers and other sites change nothing", async () => {
+  const before = JSON.stringify(notebook), add = { kind: "todo", action: "add", text: "ok" };
+  for (const body of ["no", "null", { ...add, text: " " }, { ...add, text: "x".repeat(301) }, { ...add, for: "Stranger" }, { ...add, for: ["Olive"] }, { ...add, text: 5 }, { ...add, kind: "constructor" },
+    { ...add, kind: "note", text: "x".repeat(2001) }, { kind: "note", action: "done", row: 2, text: "First" }, { kind: "todo", action: "drop", row: 2, text: "Fix gate" }]) {
+    const answer = await change(OLIVE, body);
+    assert.equal(answer.status, 400, JSON.stringify(body).slice(0, 60));
+    assert.ok(answer.body.problem);
+  }
+  assert.equal((await change("stranger@example.com", add)).status, 403);
+  assert.equal((await visit("stranger@example.com", LISTS)).status, 403);
+  assert.equal((await send({}, LISTS)).status, 401);
+  assert.equal((await change(OLIVE, add, { Origin: "https://evil.example.com" })).status, 403);
+  assert.equal(JSON.stringify(notebook), before);
 });
 
 const list = emails => emails.map(email => ({ email: { email } }));

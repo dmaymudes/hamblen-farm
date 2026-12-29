@@ -1,6 +1,7 @@
 import { identify } from "./access.js";
 import { addBill, billChoices, checkBill } from "./bills.js";
 import { readRanges } from "./google.js";
+import { changeLists, showLists } from "./lists.js";
 import { listPhotos, readPhoto } from "./photos.js";
 import { Problem } from "./problem.js";
 import { syncSignInList } from "./sync.js";
@@ -51,13 +52,28 @@ function budget(rows, title) {
 
 const SETTINGS = "Settings!A1:Z";
 
-async function saveBill(request, env, person) {
-  // Browsers send a page's own address as Origin, so another site can't submit this form for someone who is signed in.
-  if (request.headers.get("Origin") !== new URL(request.url).origin) return json({ error: "other-site" }, 403);
+/** What a form on this site sent. Returns { input }, or { refused } with the answer to give instead. */
+async function readForm(request, unreadable) {
+  // Browsers send a page's own address as Origin, so another site can't submit a form for someone who is signed in.
+  if (request.headers.get("Origin") !== new URL(request.url).origin) return { refused: json({ error: "other-site" }, 403) };
   const body = await request.text();
   let input = null;
-  if (body.length < 5000) try { input = JSON.parse(body); } catch (e) { /* refused below */ }
-  if (!input || typeof input !== "object") return json({ error: "bill", problem: "The bill could not be read. Reload the page and try again." }, 400);
+  if (body.length < 20000) try { input = JSON.parse(body); } catch (e) { /* refused below */ }
+  if (input && typeof input === "object") return { input };
+  return { refused: json({ error: "form", problem: unreadable + " could not be read. Reload the page and try again." }, 400) };
+}
+
+async function saveLists(request, env, person) {
+  const { input, refused } = await readForm(request, "That");
+  if (refused) return refused;
+  const failure = await changeLists(env, input, person);
+  if (failure?.status === 400 || failure?.status === 403) return json({ error: "lists", problem: failure.problem }, failure.status);
+  return json({ ...await showLists(env, person), problem: failure?.problem }, failure?.status ?? 200);
+}
+
+async function saveBill(request, env, person) {
+  const { input, refused } = await readForm(request, "The bill");
+  if (refused) return refused;
 
   const [settings, dues] = await readRanges(env, env.FINANCE_SHEET_ID, [SETTINGS, "Dues!A1:Z"]);
   const { bill, problem } = checkBill(input, billChoices(settings, table(dues, ["Year", "Owner"])));
@@ -97,6 +113,8 @@ export default {
       if (!email) return json({ error: "signed-out" }, 401);
       if (!person) return json({ error: "not-invited", email }, 403);
       if (request.method === "POST" && pathname === "/farm/api/bills" && person.role === "owner") return await saveBill(request, env, person);
+      if (request.method === "GET" && pathname === "/farm/api/lists") return json(await showLists(env, person));
+      if (request.method === "POST" && pathname === "/farm/api/lists") return await saveLists(request, env, person);
       if (request.method === "GET" && pathname === "/farm/api/photos") return json(await listPhotos(env));
       const [, photo, size] = pathname.match(/^\/farm\/api\/photos\/([\w-]+)\/(\w+)$/) || [];
       if (request.method === "GET" && photo) return await readPhoto(env, photo, size) || json({ error: "not-found" }, 404);
